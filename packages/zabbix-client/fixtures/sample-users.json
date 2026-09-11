@@ -1,0 +1,10 @@
+{
+  "$comment": "Invented sample data for demo mode and tests. Shape: Zabbix user.get output (7.x). roleid 1 = User role, 2 = Admin role, 3 = Super admin role.",
+  "users": [
+    { "userid": "1", "username": "ada", "name": "Ada", "surname": "Dawson", "roleid": "2" },
+    { "userid": "2", "username": "ben", "name": "Ben", "surname": "Ortiz", "roleid": "1" },
+    { "userid": "3", "username": "chidi", "name": "Chidi", "surname": "Okoro", "roleid": "1" },
+    { "userid": "4", "username": "dana", "name": "Dana", "surname": "Ruiz", "roleid": "3" },
+    { "userid": "5", "username": "eli", "name": "Eli", "surname": "Novak", "roleid": "1" }
+  ]
+}

@@ -1,0 +1,276 @@
+{
+  "$comment": "Invented sample data for demo mode and tests. Every *Offset field is in seconds BEFORE 'now' (untilOffset / tillOffset / suppressUntilOffset are seconds AFTER 'now'); the demo transport turns them into absolute unix clocks when it seeds. The optional 'synth' block names the item the problem is about, so Latest data agrees with the trigger: the item reaches 'value' when the problem starts, ramping over the 'rampSeconds' before it. See README.md in this folder.",
+  "problems": [
+    {
+      "eventid": "100001",
+      "objectid": "500001",
+      "host": "nas-backup-01",
+      "name": "Backup NAS is unreachable",
+      "severity": "5",
+      "clockOffset": 3000,
+      "opdata": "Down (5m)",
+      "tags": [{ "tag": "scope", "value": "availability" }],
+      "acknowledged": "0",
+      "acknowledges": [],
+      "suppression_data": [{ "maintenanceid": "1", "untilOffset": 10800 }],
+      "trigger": {
+        "description": "Backup NAS is unreachable",
+        "manual_close": "0",
+        "url": ""
+      },
+      "scenarios": ["degraded", "major"]
+    },
+    {
+      "eventid": "100002",
+      "objectid": "500002",
+      "host": "kxyz-tx-02",
+      "name": "Reflected power above 100 W",
+      "severity": "4",
+      "clockOffset": 1500,
+      "opdata": "142 W",
+      "tags": [
+        { "tag": "scope", "value": "performance" },
+        { "tag": "component", "value": "rf" }
+      ],
+      "acknowledged": "0",
+      "acknowledges": [],
+      "suppression_data": [],
+      "trigger": {
+        "description": "Reflected power on KXYZ backup transmitter has been above 100 W for 5 minutes",
+        "manual_close": "0",
+        "url": ""
+      },
+      "synth": { "key": "tx.reflected.power", "value": 142, "rampSeconds": 900 },
+      "scenarios": ["degraded", "major"]
+    },
+    {
+      "eventid": "100003",
+      "objectid": "500003",
+      "host": "core-sw-02",
+      "name": "High CPU utilization (over 90% for 5m)",
+      "severity": "3",
+      "clockOffset": 2700,
+      "opdata": "94 %",
+      "tags": [{ "tag": "scope", "value": "performance" }],
+      "acknowledged": "1",
+      "acknowledges": [
+        {
+          "userid": "2",
+          "clockOffset": 2100,
+          "message": "Spanning tree recalculating after the studio switch reboot - watching it.",
+          "action": "6",
+          "old_severity": "0",
+          "new_severity": "0"
+        }
+      ],
+      "suppression_data": [],
+      "trigger": {
+        "description": "CPU utilization on Core switch 2 is over 90% for 5 minutes",
+        "manual_close": "1",
+        "url": ""
+      },
+      "synth": { "key": "system.cpu.util", "value": 94, "rampSeconds": 1800 },
+      "scenarios": ["degraded", "major"]
+    },
+    {
+      "eventid": "100004",
+      "objectid": "500004",
+      "host": "nas-studio-01",
+      "name": "Volume used above 80%",
+      "severity": "2",
+      "clockOffset": 7200,
+      "opdata": "86 %",
+      "tags": [
+        { "tag": "scope", "value": "capacity" },
+        { "tag": "component", "value": "storage" }
+      ],
+      "acknowledged": "0",
+      "acknowledges": [
+        {
+          "userid": "1",
+          "clockOffset": 300,
+          "message": "",
+          "action": "32",
+          "old_severity": "0",
+          "new_severity": "0",
+          "suppressUntilOffset": 3600
+        }
+      ],
+      "suppression_data": [{ "maintenanceid": "0", "untilOffset": 3600, "userid": "1" }],
+      "trigger": {
+        "description": "Volume 1 on Studio NAS is more than 80% full",
+        "manual_close": "1",
+        "url": ""
+      },
+      "synth": { "key": "vfs.fs.pused", "value": 86, "rampSeconds": 86400 },
+      "scenarios": ["degraded", "major"]
+    },
+    {
+      "eventid": "100005",
+      "objectid": "500005",
+      "host": "stream-web-cert",
+      "name": "SSL certificate expires in less than 30 days",
+      "severity": "1",
+      "clockOffset": 21600,
+      "opdata": "21 days",
+      "tags": [{ "tag": "scope", "value": "security" }],
+      "acknowledged": "0",
+      "acknowledges": [],
+      "suppression_data": [],
+      "trigger": {
+        "description": "The certificate for stream.example.org expires in less than 30 days",
+        "manual_close": "1",
+        "url": ""
+      },
+      "scenarios": ["degraded", "major"]
+    },
+    {
+      "eventid": "100006",
+      "objectid": "500006",
+      "host": "studio-sw-a",
+      "name": "Link down on interface Gi1/0/24",
+      "severity": "2",
+      "clockOffset": 900,
+      "opdata": "down (Ethernet)",
+      "tags": [
+        { "tag": "scope", "value": "availability" },
+        { "tag": "component", "value": "network" }
+      ],
+      "acknowledged": "0",
+      "acknowledges": [],
+      "suppression_data": [],
+      "trigger": {
+        "description": "Interface Gi1/0/24 on Studio A switch changed to down",
+        "manual_close": "1",
+        "url": ""
+      },
+      "synth": { "key": "net.if.up.count", "value": 47, "rampSeconds": 0 },
+      "scenarios": ["degraded", "major"]
+    },
+    {
+      "eventid": "100007",
+      "objectid": "500007",
+      "host": "kxyz-tx-01",
+      "name": "KXYZ main transmitter off air",
+      "severity": "5",
+      "clockOffset": 420,
+      "opdata": "Forward power 0 W · RF mute active",
+      "tags": [
+        { "tag": "scope", "value": "availability" },
+        { "tag": "component", "value": "rf" },
+        { "tag": "site", "value": "kxyz" }
+      ],
+      "acknowledged": "0",
+      "acknowledges": [],
+      "suppression_data": [],
+      "trigger": {
+        "description": "Forward power on KXYZ main transmitter is 0 W (RF mute or PA fault)",
+        "manual_close": "0",
+        "url": ""
+      },
+      "scenarios": ["major"]
+    },
+    {
+      "eventid": "100008",
+      "objectid": "500008",
+      "host": "kqrs-site-rtr",
+      "name": "KQRS site router is unreachable",
+      "severity": "5",
+      "clockOffset": 480,
+      "opdata": "ICMP loss 100 %",
+      "tags": [
+        { "tag": "scope", "value": "availability" },
+        { "tag": "component", "value": "network" },
+        { "tag": "site", "value": "kqrs" }
+      ],
+      "acknowledged": "0",
+      "acknowledges": [],
+      "suppression_data": [],
+      "trigger": {
+        "description": "KQRS site router has not answered ICMP for 3 minutes",
+        "manual_close": "0",
+        "url": ""
+      },
+      "scenarios": ["major"]
+    },
+    {
+      "eventid": "100009",
+      "objectid": "500009",
+      "host": "win-file-01",
+      "name": "File server is unreachable",
+      "severity": "5",
+      "clockOffset": 600,
+      "opdata": "Down (10m)",
+      "tags": [
+        { "tag": "scope", "value": "availability" },
+        { "tag": "component", "value": "server" }
+      ],
+      "acknowledged": "0",
+      "acknowledges": [],
+      "suppression_data": [],
+      "trigger": {
+        "description": "File server has not answered ICMP for 5 minutes",
+        "manual_close": "0",
+        "url": ""
+      },
+      "scenarios": ["degraded", "major"]
+    },
+    {
+      "eventid": "100010",
+      "objectid": "500010",
+      "host": "printer-newsroom",
+      "name": "Toner low",
+      "severity": "0",
+      "clockOffset": 43200,
+      "opdata": "9 %",
+      "tags": [
+        { "tag": "scope", "value": "capacity" },
+        { "tag": "component", "value": "printer" }
+      ],
+      "acknowledged": "0",
+      "acknowledges": [],
+      "suppression_data": [],
+      "trigger": {
+        "description": "Black toner on the newsroom printer is below 10%",
+        "manual_close": "1",
+        "url": ""
+      },
+      "synth": { "key": "printer.toner.black", "value": 9, "rampSeconds": 86400 },
+      "scenarios": ["degraded", "major"]
+    }
+  ],
+  "maintenances": [
+    {
+      "maintenanceid": "1",
+      "host": "nas-backup-01",
+      "name": "Backup NAS · firmware update",
+      "sinceOffset": 3600,
+      "tillOffset": 10800,
+      "scenarios": ["degraded", "major"]
+    }
+  ],
+  "resolved": [
+    {
+      "eventid": "100901",
+      "r_eventid": "100902",
+      "objectid": "500901",
+      "host": "edge-rtr-01",
+      "name": "Edge router is unreachable",
+      "severity": "4",
+      "clockOffset": 9000,
+      "recoveryOffset": 6300,
+      "scenarios": ["all-clear", "degraded", "major"]
+    },
+    {
+      "eventid": "100903",
+      "r_eventid": "100904",
+      "objectid": "500902",
+      "host": "vm-web-01",
+      "name": "Public website response time above 3 s",
+      "severity": "2",
+      "clockOffset": 14400,
+      "recoveryOffset": 12600,
+      "scenarios": ["all-clear", "degraded", "major"]
+    }
+  ]
+}

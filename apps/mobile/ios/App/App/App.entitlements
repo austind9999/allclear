@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	  The keychain is where the Zabbix session id lives on iOS
+	  (@aparajita/capacitor-secure-storage). Without this group every keychain
+	  write fails with -34018, errSecMissingEntitlement, which the app surfaces
+	  as a sign-in error rather than as a storage fault.
+	-->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(CFBundleIdentifier)</string>
+	</array>
+	<!--
+	  Push. "development" is what a debug build and TestFlight use; Xcode
+	  rewrites it to "production" when exporting for the App Store or Apple
+	  Business Manager, so it does not need changing by hand.
+
+	  Time Sensitive and Critical Alerts are separate entitlements, and
+	  Critical Alerts is granted by Apple only on request - docs/DEPLOY.md 2.3
+	  covers both. Neither is added here yet.
+	-->
+	<key>aps-environment</key>
+	<string>development</string>
+</dict>
+</plist>

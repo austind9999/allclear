@@ -1,0 +1,49 @@
+# Allclear push relay - example compose file.
+#
+#   cp docker-compose.example.yml docker-compose.yml
+#   cp .env.example .env            # then fill in ALLCLEAR_WEBHOOK_SECRET etc.
+#   mkdir -p keys                   # drop AuthKey_XXXXXXXXXX.p8 / firebase-service-account.json here
+#   docker compose up -d --build
+#
+# The relay listens on plain HTTP on the loopback interface only. Put a TLS
+# reverse proxy in front of it (see the commented Caddy service below or the
+# nginx snippet in README.md) - the app refuses to register against http.
+
+services:
+  push-relay:
+    build: .
+    # Or use a published image instead of building locally:
+    # image: ghcr.io/your-org/allclear-push-relay:latest
+    container_name: allclear-push-relay
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Paths inside the container; the host paths are mounted below.
+      STORE_PATH: /data/devices.json
+      APNS_KEY_PATH: /keys/AuthKey.p8
+      FCM_SERVICE_ACCOUNT_PATH: /keys/firebase-service-account.json
+    ports:
+      - '127.0.0.1:8080:8080'
+    volumes:
+      - relay-data:/data
+      - ./keys:/keys:ro
+    # HEALTHCHECK is defined in the Dockerfile (GET /healthz).
+
+  # Optional: Caddy terminates TLS with an automatic Let's Encrypt certificate.
+  # Uncomment, replace relay.example.com, and open ports 80/443 on the host.
+  #
+  # caddy:
+  #   image: caddy:2-alpine
+  #   restart: unless-stopped
+  #   ports:
+  #     - '80:80'
+  #     - '443:443'
+  #   command: caddy reverse-proxy --from relay.example.com --to push-relay:8080
+  #   volumes:
+  #     - caddy-data:/data
+  #     - caddy-config:/config
+
+volumes:
+  relay-data:
+  # caddy-data:
+  # caddy-config:

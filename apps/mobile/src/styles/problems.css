@@ -1,0 +1,203 @@
+/*
+ * Status, Problems, Problem detail and the problem sheets. Only the few
+ * classes those screens need beyond base.css / components.css live here;
+ * every value comes from the design handoff.
+ */
+
+/* ── Status header ── */
+.status-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+}
+
+/* 12 px accent text link that still offers a 44 px tap target inside a
+   baseline row (the padding is cancelled by the margin). */
+.link-btn {
+  background: none;
+  border: 0;
+  margin: -16px 0;
+  padding: 16px 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--color-accent);
+  cursor: pointer;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.headline-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.headline-sub {
+  font-size: 13px;
+  color: var(--color-neutral-500);
+}
+
+/* ── Problems ── */
+.problems-sub {
+  font-size: 12px;
+}
+.sev-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sev-group__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  min-height: 20px;
+}
+.sev-group__n {
+  color: var(--color-neutral-600);
+  letter-spacing: 0;
+}
+
+/* ── Problem detail ── */
+.detail-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.detail-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.host-link {
+  align-self: flex-start;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: 0;
+  padding: 10px 0;
+  margin: -10px 0;
+  min-height: 44px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--color-accent);
+  cursor: pointer;
+  text-align: left;
+}
+.host-link:disabled {
+  color: var(--color-neutral-500);
+  cursor: default;
+}
+.host-link > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.problem-desc {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-neutral-400);
+  overflow-wrap: anywhere;
+}
+.fact-tags .stat__value {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--color-neutral-300);
+}
+.btn-row {
+  display: flex;
+  gap: 8px;
+}
+.btn-row > .btn {
+  flex: 1;
+  min-height: 46px;
+  font-size: 14px;
+  gap: 8px;
+}
+
+/* ── sheets ── */
+.sheet-list {
+  display: flex;
+  flex-direction: column;
+}
+.assign-list .sheet-option {
+  min-height: 52px;
+}
+.assign-list__name {
+  font-size: 14px;
+}
+.assign-list__user {
+  font-size: 11.5px;
+  color: var(--color-neutral-500);
+}
+.msg-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.msg-list::-webkit-scrollbar {
+  display: none;
+}
+.msg {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 0;
+  background: var(--rule) no-repeat bottom / 100% 1px;
+}
+.msg__meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--color-neutral-500);
+}
+.msg__text {
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.msg-empty {
+  font-size: 13px;
+  color: var(--color-neutral-500);
+}
+.sheet-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.sheet-footer__hint {
+  font-size: 11.5px;
+  color: var(--color-neutral-500);
+  min-width: 0;
+}
+.sheet-footer__actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+.sheet-footer__actions > .btn {
+  min-height: 44px;
+}
+.assign-list__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+  min-width: 0;
+}
+.msg-textarea {
+  min-height: 96px;
+  font-size: 14px;
+  resize: none;
+  line-height: 1.4;
+}

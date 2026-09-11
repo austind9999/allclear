@@ -1,0 +1,438 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { DedupeWindow } from '../src/dedupe.js';
+import { TokenBucketLimiter } from '../src/rateLimit.js';
+import { sha256 } from '../src/store.js';
+import { ADA, BEN, SECRET, SERVER_A, SERVER_B, makeApp, notify, register } from './helpers.js';
+import type { TestApp } from './helpers.js';
+
+const APNS_TOKEN = 'a'.repeat(64);
+const APNS_TOKEN_2 = 'b'.repeat(64);
+const FCM_TOKEN = 'fcm:token-for-ada_android-device';
+const BEN_TOKEN = 'c'.repeat(64);
+
+let current: TestApp | null = null;
+
+function open(...args: Parameters<typeof makeApp>): TestApp {
+  current = makeApp(...args);
+  return current;
+}
+
+afterEach(async () => {
+  if (current) await current.app.close();
+  current = null;
+});
+
+describe('GET /healthz', () => {
+  it('reports which platforms are configured', async () => {
+    const t = open({ platforms: ['ios'] });
+    const res = await t.app.inject({ method: 'GET', url: '/healthz' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ ok: true, apns: true, fcm: false });
+  });
+
+  it('reports both platforms when both senders exist', async () => {
+    const t = open();
+    const res = await t.app.inject({ method: 'GET', url: '/healthz' });
+    expect(res.json()).toEqual({ ok: true, apns: true, fcm: true });
+  });
+});
+
+describe('POST /devices', () => {
+  it('registers a device after Zabbix confirms the session', async () => {
+    const t = open();
+    const res = await register(t, {
+      deviceToken: APNS_TOKEN,
+      platform: 'ios',
+      sessionid: 'ada-session',
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ registered: true });
+    expect(t.verifier.calls).toEqual([{ server: SERVER_A, sessionid: 'ada-session' }]);
+
+    const record = t.store.get(APNS_TOKEN);
+    expect(record).toBeDefined();
+    expect(record).toMatchObject({
+      platform: 'ios',
+      deviceToken: APNS_TOKEN,
+      zabbixServer: SERVER_A,
+      username: ADA.username,
+      userid: ADA.userid,
+      sessionHash: sha256('ada-session'),
+    });
+    // The session id itself is never stored.
+    expect(JSON.stringify(record)).not.toContain('ada-session');
+    expect(record).not.toHaveProperty('sessionid');
+  });
+
+  it('normalises the server URL (trailing slash, api_jsonrpc.php)', async () => {
+    const t = open();
+    await register(t, {
+      deviceToken: APNS_TOKEN,
+      platform: 'ios',
+      zabbixServer: 'https://zabbix.example.com/api_jsonrpc.php',
+    });
+    expect(t.store.get(APNS_TOKEN)?.zabbixServer).toBe('https://zabbix.example.com');
+    expect(t.verifier.calls[0]?.server).toBe('https://zabbix.example.com');
+  });
+
+  it('rejects a body that fails the schema with 400', async () => {
+    const t = open();
+    const res = await t.app.inject({
+      method: 'POST',
+      url: '/devices',
+      payload: {
+        deviceToken: APNS_TOKEN,
+        platform: 'windows',
+        zabbixServer: SERVER_A,
+        sessionid: 'ada-session',
+      },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(t.verifier.calls).toHaveLength(0);
+    expect(t.store.size).toBe(0);
+  });
+
+  it('rejects an unusable server URL with 400', async () => {
+    const t = open();
+    const res = await register(t, {
+      deviceToken: APNS_TOKEN,
+      platform: 'ios',
+      zabbixServer: 'not a url at all',
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toBe('invalid_server');
+  });
+
+  it('answers 403 when Zabbix does not accept the session', async () => {
+    const t = open();
+    const res = await register(t, {
+      deviceToken: APNS_TOKEN,
+      platform: 'ios',
+      sessionid: 'expired-session',
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toBe('invalid_session');
+    expect(t.store.size).toBe(0);
+  });
+
+  it('answers 403 for a server outside ALLOWED_ZABBIX_SERVERS', async () => {
+    const t = open({ allowedZabbixServers: ['https://zabbix.example.com'] });
+    const res = await register(t, {
+      deviceToken: APNS_TOKEN,
+      platform: 'ios',
+      zabbixServer: SERVER_B,
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toBe('server_not_allowed');
+    // Never contacts a server it does not serve.
+    expect(t.verifier.calls).toHaveLength(0);
+  });
+
+  it('answers 403 for a plain-http server unless ALLOW_HTTP_ZABBIX', async () => {
+    const t = open();
+    const res = await register(t, {
+      deviceToken: APNS_TOKEN,
+      platform: 'ios',
+      zabbixServer: 'http://zabbix.example.com',
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toBe('server_not_allowed');
+    await t.app.close();
+
+    const t2 = open({ allowHttpZabbix: true });
+    const ok = await register(t2, {
+      deviceToken: APNS_TOKEN,
+      platform: 'ios',
+      zabbixServer: 'http://zabbix.example.com',
+    });
+    expect(ok.statusCode).toBe(200);
+  });
+
+  it('answers 502 when the Zabbix server cannot be reached', async () => {
+    const t = open({ unreachable: true });
+    const res = await register(t, { deviceToken: APNS_TOKEN, platform: 'ios' });
+    expect(res.statusCode).toBe(502);
+    expect(res.json().error).toBe('zabbix_unreachable');
+  });
+
+  it('re-registration keeps registeredAt and refreshes lastSeenAt', async () => {
+    let t0 = new Date('2026-09-05T10:00:00Z');
+    const t = open({ now: () => t0 });
+    await register(t, { deviceToken: APNS_TOKEN, platform: 'ios' });
+    t0 = new Date('2026-09-05T11:00:00Z');
+    await register(t, { deviceToken: APNS_TOKEN, platform: 'ios' });
+    expect(t.store.size).toBe(1);
+    expect(t.store.get(APNS_TOKEN)).toMatchObject({
+      registeredAt: '2026-09-05T10:00:00.000Z',
+      lastSeenAt: '2026-09-05T11:00:00.000Z',
+    });
+  });
+});
+
+describe('DELETE /devices/:token', () => {
+  it('removes the device and answers 204 (also for unknown tokens)', async () => {
+    const t = open();
+    await register(t, { deviceToken: FCM_TOKEN, platform: 'android' });
+    expect(t.store.size).toBe(1);
+
+    const res = await t.app.inject({
+      method: 'DELETE',
+      url: `/devices/${encodeURIComponent(FCM_TOKEN)}`,
+    });
+    expect(res.statusCode).toBe(204);
+    expect(t.store.size).toBe(0);
+
+    const again = await t.app.inject({
+      method: 'DELETE',
+      url: `/devices/${encodeURIComponent(FCM_TOKEN)}`,
+    });
+    expect(again.statusCode).toBe(204);
+  });
+});
+
+describe('POST /devices - rate limit', () => {
+  it('caps registrations per address with 429 and a retry-after header', async () => {
+    let now = 1_000_000;
+    const t = open({ registerLimiter: new TokenBucketLimiter(2, 60_000, () => now) });
+    expect((await register(t, { deviceToken: APNS_TOKEN, platform: 'ios' })).statusCode).toBe(200);
+    expect((await register(t, { deviceToken: APNS_TOKEN_2, platform: 'ios' })).statusCode).toBe(
+      200,
+    );
+
+    const limited = await register(t, { deviceToken: BEN_TOKEN, platform: 'ios' });
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toMatchObject({ error: 'rate_limited' });
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+    // Rejected before the session is verified, so nobody can probe Zabbix with it.
+    expect(t.verifier.calls).toHaveLength(2);
+    expect(t.store.size).toBe(2);
+
+    now += 60_000;
+    expect((await register(t, { deviceToken: BEN_TOKEN, platform: 'ios' })).statusCode).toBe(200);
+  });
+});
+
+describe('POST /notify - authentication', () => {
+  it('rejects a missing secret with 401 and sends nothing', async () => {
+    const t = open();
+    await register(t, { deviceToken: APNS_TOKEN, platform: 'ios' });
+    const res = await notify(t, {}, null);
+    expect(res.statusCode).toBe(401);
+    expect(t.ios.calls).toHaveLength(0);
+  });
+
+  it('rejects a wrong secret with 401 and sends nothing', async () => {
+    const t = open();
+    await register(t, { deviceToken: APNS_TOKEN, platform: 'ios' });
+    const res = await notify(t, {}, `${SECRET}x`);
+    expect(res.statusCode).toBe(401);
+    expect(t.ios.calls).toHaveLength(0);
+  });
+
+  it('rate-limits with 429 and a retry-after header', async () => {
+    let now = 1_000_000;
+    const t = open({ notifyLimiter: new TokenBucketLimiter(2, 60_000, () => now) });
+    expect((await notify(t, { eventid: '1' })).statusCode).toBe(200);
+    expect((await notify(t, { eventid: '2' })).statusCode).toBe(200);
+    const limited = await notify(t, { eventid: '3' });
+    expect(limited.statusCode).toBe(429);
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+
+    now += 60_000;
+    expect((await notify(t, { eventid: '4' })).statusCode).toBe(200);
+  });
+
+  it('rate-limits wrong-secret attempts per address, before the secret is compared', async () => {
+    let now = 1_000_000;
+    const t = open({ attemptLimiter: new TokenBucketLimiter(2, 60_000, () => now) });
+    expect((await notify(t, {}, 'wrong-1')).statusCode).toBe(401);
+    expect((await notify(t, {}, 'wrong-2')).statusCode).toBe(401);
+
+    const limited = await notify(t, {}, 'wrong-3');
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toMatchObject({ error: 'rate_limited' });
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+    // The valid secret is blocked too while the address is in penalty.
+    expect((await notify(t, { eventid: '5' })).statusCode).toBe(429);
+    expect(t.ios.calls).toHaveLength(0);
+
+    now += 60_000;
+    expect((await notify(t, { eventid: '6' })).statusCode).toBe(200);
+  });
+
+  it('does not charge the per-address budget for requests that carry the right secret', async () => {
+    const now = 1_000_000;
+    const t = open({ attemptLimiter: new TokenBucketLimiter(2, 60_000, () => now) });
+    // Well past the 2-per-minute attempt budget: an authenticated Zabbix server
+    // is governed by the per-secret limiter only.
+    for (let i = 0; i < 6; i++) {
+      expect((await notify(t, { eventid: `ok-${i}` })).statusCode).toBe(200);
+    }
+  });
+});
+
+describe('POST /notify - routing', () => {
+  async function seed(t: TestApp): Promise<void> {
+    await register(t, { deviceToken: APNS_TOKEN, platform: 'ios', sessionid: 'ada-session' });
+    await register(t, { deviceToken: FCM_TOKEN, platform: 'android', sessionid: 'ada-session' });
+    await register(t, { deviceToken: BEN_TOKEN, platform: 'ios', sessionid: 'ben-session' });
+  }
+
+  it("sends to every device of the recipient and none of anyone else's", async () => {
+    const t = open();
+    await seed(t);
+
+    const res = await notify(t, { recipient: ADA.username });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ sent: 2, failed: 0 });
+    expect(t.ios.tokens()).toEqual([APNS_TOKEN]);
+    expect(t.android.tokens()).toEqual([FCM_TOKEN]);
+  });
+
+  it('passes the parsed notification to the sender', async () => {
+    const t = open();
+    await seed(t);
+
+    await notify(t, {
+      recipient: BEN.username,
+      eventid: '777',
+      hostname: 'core-sw-01',
+      severity: 'High',
+      status: '1',
+      subject: 'High — core-sw-01',
+      message: 'Uplink port down',
+      boardHint: 'KQRS',
+    });
+    expect(t.ios.calls).toHaveLength(1);
+    expect(t.ios.calls[0]?.notification).toEqual({
+      title: 'High — core-sw-01',
+      body: 'Uplink port down',
+      eventid: '777',
+      hostname: 'core-sw-01',
+      severity: 4,
+      status: 'PROBLEM',
+      boardHint: 'KQRS',
+    });
+  });
+
+  it("maps Zabbix's {EVENT.VALUE} '0' to RESOLVED and falls back to the hostname as title", async () => {
+    const t = open();
+    await seed(t);
+    await notify(t, { recipient: BEN.username, status: '0', subject: '   ', message: '' });
+    expect(t.ios.calls[0]?.notification).toMatchObject({
+      status: 'RESOLVED',
+      title: 'kxyz-tx-01',
+      body: '',
+    });
+  });
+
+  it('answers 200 { sent: 0 } for a recipient with no devices', async () => {
+    const t = open();
+    await seed(t);
+    const res = await notify(t, { recipient: 'chidi.okoro' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ sent: 0, failed: 0 });
+  });
+
+  it('limits to devices registered against the given server', async () => {
+    const t = open();
+    await register(t, { deviceToken: APNS_TOKEN, platform: 'ios', zabbixServer: SERVER_A });
+    await register(t, { deviceToken: APNS_TOKEN_2, platform: 'ios', zabbixServer: SERVER_B });
+
+    const res = await notify(t, { server: 'https://monitor.example.net/zabbix/' });
+    expect(res.json()).toEqual({ sent: 1, failed: 0 });
+    expect(t.ios.tokens()).toEqual([APNS_TOKEN_2]);
+
+    t.ios.calls.length = 0;
+    const both = await notify(t, { eventid: '90002' });
+    expect(both.json()).toEqual({ sent: 2, failed: 0 });
+  });
+
+  it('counts a platform without a configured sender as failed', async () => {
+    const t = open({ platforms: ['ios'] });
+    await seed(t);
+    const res = await notify(t, { recipient: ADA.username });
+    expect(res.json()).toEqual({ sent: 1, failed: 1 });
+    expect(t.store.size).toBe(3); // an unconfigured platform is not an invalid token
+  });
+
+  it('rejects an unknown severity or status with 400', async () => {
+    const t = open();
+    expect((await notify(t, { severity: 'Catastrophic' })).statusCode).toBe(400);
+    expect((await notify(t, { severity: 9 })).statusCode).toBe(400);
+    expect((await notify(t, { status: 'MAYBE' })).statusCode).toBe(400);
+    expect((await notify(t, { server: 'ftp://zabbix.example.com' })).statusCode).toBe(400);
+  });
+
+  it('rejects a body missing required fields with 400', async () => {
+    const t = open();
+    const res = await t.app.inject({
+      method: 'POST',
+      url: '/notify',
+      headers: { 'x-allclear-secret': SECRET },
+      payload: { hostname: 'kxyz-tx-01' },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+});
+
+describe('POST /notify - dedupe', () => {
+  it('drops a repeat of (eventid, status, recipient) inside 60 s and lets it through after', async () => {
+    let now = 5_000_000;
+    const t = open({ dedupe: new DedupeWindow(60_000, () => now) });
+    await register(t, { deviceToken: APNS_TOKEN, platform: 'ios' });
+
+    expect((await notify(t)).json()).toEqual({ sent: 1, failed: 0 });
+    expect((await notify(t)).json()).toEqual({ sent: 0, failed: 0 });
+    expect(t.ios.calls).toHaveLength(1);
+
+    // A different status for the same event is a different notification.
+    expect((await notify(t, { status: 'RESOLVED' })).json()).toEqual({ sent: 1, failed: 0 });
+    // So is the same event for another recipient.
+    await register(t, { deviceToken: BEN_TOKEN, platform: 'ios', sessionid: 'ben-session' });
+    expect((await notify(t, { recipient: BEN.username })).json()).toEqual({ sent: 1, failed: 0 });
+
+    now += 60_000;
+    expect((await notify(t)).json()).toEqual({ sent: 1, failed: 0 });
+  });
+});
+
+describe('POST /notify - invalid tokens', () => {
+  it('removes a device whose token the provider reports as dead', async () => {
+    const t = open();
+    await register(t, { deviceToken: APNS_TOKEN, platform: 'ios' });
+    await register(t, { deviceToken: FCM_TOKEN, platform: 'android' });
+    t.ios.failWith(APNS_TOKEN, { ok: false, reason: 'APNs 410 Unregistered', invalidToken: true });
+
+    const res = await notify(t);
+    expect(res.json()).toEqual({ sent: 1, failed: 1 });
+    expect(t.store.get(APNS_TOKEN)).toBeUndefined();
+    expect(t.store.get(FCM_TOKEN)).toBeDefined();
+  });
+
+  it('keeps a device after a transient failure', async () => {
+    const t = open();
+    await register(t, { deviceToken: FCM_TOKEN, platform: 'android' });
+    t.android.failWith(FCM_TOKEN, {
+      ok: false,
+      reason: 'FCM messaging/internal-error',
+      invalidToken: false,
+    });
+
+    const res = await notify(t);
+    expect(res.json()).toEqual({ sent: 0, failed: 1 });
+    expect(t.store.get(FCM_TOKEN)).toBeDefined();
+  });
+});
+
+describe('shutdown', () => {
+  it('closes the senders on app.close()', async () => {
+    const t = open();
+    await t.app.ready();
+    await t.app.close();
+    current = null;
+    expect(t.ios.closed).toBe(true);
+    expect(t.android.closed).toBe(true);
+  });
+});

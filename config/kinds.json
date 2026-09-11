@@ -1,0 +1,32 @@
+{
+  "$schema": "https://allclear.dev/schemas/kinds-v1.json",
+  "version": 1,
+  "kinds": [
+    { "kind": "Transmitters", "pattern": "Nautel|Gates ?Air|Maxiva|Exciter|DVBT|Transmitter" },
+    {
+      "kind": "Monitoring & remote control",
+      "pattern": "Inovonics|rf_scout|sencore|burk|broadcasttools"
+    },
+    {
+      "kind": "Power & environment",
+      "pattern": "\\bUPS\\b|ups\\d|Eaton|APC|Liebert|Shelly|Monigear|TH Sensor|Temp and Humidity"
+    },
+    {
+      "kind": "STL & audio transport",
+      "pattern": "intraplex|stl-|Cambium|SAF|PhoenixG2|Livewire|xNode|Node-\\d|QOR|VX0"
+    },
+    {
+      "kind": "Routers & WAN",
+      "pattern": "PFSense|Peplink|Pepwave|Palo Alto|TUNNEL|PATH:|rtr1|-rtr|router|modem|Unifi|UniFi|Balance210|cellular"
+    },
+    { "kind": "Switches", "pattern": "Cisco IOS|Arista|Netgear|Network Generic|swx|switch" },
+    { "kind": "Storage", "pattern": "Synology|SAN|NAS|EVO|Alletra|Storage|DiskStation" },
+    {
+      "kind": "Servers & applications",
+      "pattern": "VMware|iDRAC|vCenter|Windows|Linux|Zabbix server|NTP|ENPS|HTTP|Icecast|certificate"
+    },
+    { "kind": "Printers & copiers", "pattern": "printer|Copier|Canon|Xerox" },
+    { "kind": "Ping-only devices", "pattern": "ICMP Ping|cctv|Camera|Dashboard" }
+  ],
+  "notes": "Device kinds are derived from '<visible name> <technical host name> <template names>' by case-insensitive regex, so rules can match either name (the technical name is only listed once when the two are the same); the first matching rule wins and anything unmatched is 'Other'. The broadcast vocabulary here is a default, not a hard-code - edit this list for your own environment. The order of the rules is also the display order inside a board."
+}

@@ -1,0 +1,251 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ZabbixApiError, ZabbixTransportError } from '@allclear/zabbix-client';
+import { AUTH_ERROR } from '@/data/errors';
+import { ACCESS_REQUEST_TOAST } from '@/data/accessRequest';
+import { STORAGE_KEYS } from '@/platform/storage';
+import { createAppStore } from '@/store/createStore';
+import type { AppStoreApi } from '@/store/createStore';
+import { GROUPS, SESSION, fakeClient } from './fakeClient';
+import { testDeps } from './testDeps';
+
+vi.mock('@/model', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/model')>();
+  const { modelOverrides } = await import('./modelMock');
+  return { ...actual, ...modelOverrides };
+});
+
+let store: AppStoreApi | null = null;
+
+afterEach(async () => {
+  // stop polling timers
+  if (store && store.getState().auth === 'app') await store.getState().signOut();
+  store = null;
+});
+
+function typeLogin(s: AppStoreApi): void {
+  s.getState().setLoginField('server', 'https://zabbix.example.com');
+  s.getState().setLoginField('username', 'ada');
+  s.getState().setLoginField('password', 'secret');
+}
+
+describe('auth state machine', () => {
+  it('boots to signin when nothing is stored', async () => {
+    const client = fakeClient();
+    const deps = testDeps(client);
+    store = createAppStore(deps);
+    await store.getState().boot();
+    expect(store.getState().auth).toBe('signin');
+    expect(store.getState().session).toBeNull();
+  });
+
+  it('signs in: authenticating -> loading -> app, stores only the session id', async () => {
+    const client = fakeClient();
+    const deps = testDeps(client);
+    store = createAppStore(deps);
+    await store.getState().boot();
+    typeLogin(store);
+
+    const seen: string[] = [];
+    const unsub = store.subscribe((s) => {
+      if (seen[seen.length - 1] !== s.auth) seen.push(s.auth);
+    });
+    await store.getState().signIn();
+    unsub();
+
+    const s = store.getState();
+    expect(seen).toEqual(['authenticating', 'loading', 'app']);
+    expect(s.auth).toBe('app');
+    expect(s.session?.username).toBe('ada');
+    expect(s.login.password).toBe('');
+    expect(client.login).toHaveBeenCalledWith('ada', 'secret');
+    expect(s.hostGroups).toEqual(GROUPS);
+    expect(s.problems).toHaveLength(3);
+    expect(s.hosts).toHaveLength(3);
+    expect(s.users).toHaveLength(2);
+    expect(s.conn.live).toBe(true);
+    expect(s.conn.lastOk).not.toBeNull();
+
+    // keychain has the session id; preferences hold server + username and never the password
+    expect(await deps.secure.get()).toBe(SESSION.sessionid);
+    const persistedLogin = deps.kv.dump()[STORAGE_KEYS.login];
+    expect(persistedLogin).toContain('"server":"https://zabbix.example.com"');
+    expect(persistedLogin).toContain('"username":"ada"');
+    expect(JSON.stringify(deps.kv.dump())).not.toContain('secret');
+  });
+
+  it('defaults boards to one per host group on the first load', async () => {
+    const client = fakeClient();
+    const deps = testDeps(client);
+    store = createAppStore(deps);
+    await store.getState().boot();
+    typeLogin(store);
+    await store.getState().signIn();
+    expect(store.getState().boards.map((b) => b.name)).toEqual(['KXYZ', 'Network', 'UPS']);
+    expect(deps.kv.dump()[STORAGE_KEYS.boards]).toContain('"g:KXYZ"');
+  });
+
+  it('goes to denied when the account sees no host groups', async () => {
+    const client = fakeClient({ groups: [] });
+    const deps = testDeps(client);
+    store = createAppStore(deps);
+    await store.getState().boot();
+    typeLogin(store);
+    await store.getState().signIn();
+    expect(store.getState().auth).toBe('denied');
+    expect(store.getState().session?.username).toBe('ada');
+    expect(client.getProblems).not.toHaveBeenCalled();
+  });
+
+  it('requestAccess copies a request text and remembers it', async () => {
+    const client = fakeClient({ groups: [] });
+    const deps = testDeps(client);
+    store = createAppStore(deps);
+    await store.getState().boot();
+    typeLogin(store);
+    await store.getState().signIn();
+    await store.getState().requestAccess();
+    expect(store.getState().accessRequested).toBe(true);
+    expect(deps.copied).toHaveLength(1);
+    expect(deps.copied[0]).toContain('Ada Dawson (ada)');
+    expect(deps.copied[0]).toContain('https://zabbix.example.com');
+    expect(store.getState().ui.toast?.text).toBe(ACCESS_REQUEST_TOAST);
+
+    store.getState().switchAccount();
+    expect(store.getState().auth).toBe('signin');
+    expect(store.getState().accessRequested).toBe(false);
+    expect(store.getState().login.password).toBe('');
+    expect(store.getState().login.username).toBe('ada');
+  });
+
+  it('shows a readable error for wrong credentials and stays on signin', async () => {
+    const client = fakeClient();
+    client.login.mockRejectedValueOnce(
+      new ZabbixApiError('user.login', {
+        code: -32602,
+        message: 'Invalid params.',
+        data: 'Incorrect user name or password or account is temporarily blocked.',
+      }),
+    );
+    store = createAppStore(testDeps(client));
+    await store.getState().boot();
+    typeLogin(store);
+    await store.getState().signIn();
+    expect(store.getState().auth).toBe('signin');
+    // Zabbix names both causes in one sentence, so a typo must not be reported
+    // as a lockout - see data/errors.test.ts.
+    expect(store.getState().authError).toBe(AUTH_ERROR.credentials);
+  });
+
+  /**
+   * testDeps reports 'web-direct', i.e. a browser calling Zabbix with no proxy.
+   * A bare fetch failure there is almost always CORS, so the copy names that
+   * rather than sending the user to check their network - see data/errors.ts.
+   */
+  it('explains a blocked direct browser call', async () => {
+    const client = fakeClient();
+    client.login.mockRejectedValueOnce(new ZabbixTransportError('fetch failed', null));
+    store = createAppStore(testDeps(client));
+    await store.getState().boot();
+    typeLogin(store);
+    await store.getState().signIn();
+    expect(store.getState().authError).toBe(AUTH_ERROR.blockedByBrowser);
+  });
+
+  it('refuses to sign in with empty fields', async () => {
+    const client = fakeClient();
+    store = createAppStore(testDeps(client));
+    await store.getState().boot();
+    await store.getState().signIn();
+    expect(store.getState().auth).toBe('signin');
+    expect(store.getState().authError).toBe(AUTH_ERROR.fields);
+    expect(client.login).not.toHaveBeenCalled();
+  });
+
+  it('resumes a stored session on boot and lands in the app', async () => {
+    const client = fakeClient();
+    const deps = testDeps(client);
+    await deps.secure.set('sess-1');
+    await deps.storage.saveLogin({ server: 'https://zabbix.example.com', username: 'ada' });
+    store = createAppStore(deps);
+    await store.getState().boot();
+    expect(client.resume).toHaveBeenCalledWith('sess-1');
+    expect(client.login).not.toHaveBeenCalled();
+    expect(store.getState().auth).toBe('app');
+    expect(store.getState().login.username).toBe('ada');
+  });
+
+  it('clears an invalid stored session and returns to signin', async () => {
+    const client = fakeClient({ resume: null });
+    const deps = testDeps(client);
+    await deps.secure.set('stale');
+    await deps.storage.saveLogin({ server: 'https://zabbix.example.com', username: 'ada' });
+    store = createAppStore(deps);
+    await store.getState().boot();
+    expect(store.getState().auth).toBe('signin');
+    expect(await deps.secure.get()).toBeNull();
+    // server and username are remembered for the next attempt
+    expect(store.getState().login.server).toBe('https://zabbix.example.com');
+  });
+
+  it('locks behind biometrics when enabled and available, then unlocks into the app', async () => {
+    const client = fakeClient();
+    const deps = testDeps(client);
+    deps.native.value = true;
+    deps.biometryAvailable.value = true;
+    await deps.secure.set('sess-1');
+    await deps.storage.saveLogin({ server: 'https://zabbix.example.com', username: 'ada' });
+    await deps.storage.saveBiometrics(true);
+    store = createAppStore(deps);
+    await store.getState().boot();
+    expect(store.getState().auth).toBe('locked');
+
+    deps.unlockResult.value = false;
+    await store.getState().unlock();
+    expect(store.getState().auth).toBe('locked');
+
+    deps.unlockResult.value = true;
+    await store.getState().unlock();
+    expect(store.getState().auth).toBe('app');
+  });
+
+  it('signs out: logout, keychain cleared, data reset, server + username kept', async () => {
+    const client = fakeClient();
+    const deps = testDeps(client);
+    store = createAppStore(deps);
+    await store.getState().boot();
+    typeLogin(store);
+    await store.getState().signIn();
+    store.getState().openProblem('e1');
+    await store.getState().signOut();
+    const s = store.getState();
+    expect(client.logout).toHaveBeenCalled();
+    expect(await deps.secure.get()).toBeNull();
+    expect(s.auth).toBe('signin');
+    expect(s.session).toBeNull();
+    expect(s.problems).toEqual([]);
+    expect(s.stack).toEqual([]);
+    expect(s.login).toEqual({
+      server: 'https://zabbix.example.com',
+      username: 'ada',
+      password: '',
+    });
+  });
+
+  it('starts the demo through the same machine with the example boards', async () => {
+    const client = fakeClient();
+    const deps = testDeps(client);
+    store = createAppStore(deps);
+    await store.getState().boot();
+    await store.getState().startDemo('major');
+    const s = store.getState();
+    expect(s.auth).toBe('app');
+    expect(s.demo).toEqual({ enabled: true, scenario: 'major' });
+    expect(client.login).toHaveBeenCalledWith('ada', 'demo');
+    expect(deps.clientFactory).toHaveBeenLastCalledWith(
+      expect.objectContaining({ demo: { scenario: 'major' } }),
+    );
+    expect(s.boards.map((b) => b.id)).toEqual(['kxyz', 'network']);
+    // demo never overwrites the remembered real login
+    expect(deps.kv.dump()[STORAGE_KEYS.login]).toBeUndefined();
+  });
+});

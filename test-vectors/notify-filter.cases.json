@@ -1,0 +1,113 @@
+{
+  "$comment": "Shared truth table for the notification filter. The app applies it on the device (apps/mobile/src/data/notifyFilter.ts) and the relay applies it server-side (services/push-relay/src/notifyFilter.ts). The relay cannot import the app's copy - it is deliberately standalone with its own Docker build context - so both suites assert this table instead. If the two ever disagree, the Settings screen is lying to the user. Times are HH:MM; the relay evaluates them at UTC offset 0 so both sides see the same wall clock.",
+  "cases": [
+    {
+      "why": "a switched-off severity never notifies, Disaster included",
+      "time": "12:00",
+      "severity": 5,
+      "status": "PROBLEM",
+      "notif": { "disaster": false, "high": true, "average": true, "warning": true, "info": true },
+      "quietHours": { "start": "22:00", "end": "07:00" },
+      "expected": false
+    },
+    {
+      "why": "a new Disaster rings through quiet hours",
+      "time": "03:00",
+      "severity": 5,
+      "status": "PROBLEM",
+      "notif": { "disaster": true, "high": true, "average": true, "warning": true, "info": true },
+      "quietHours": { "start": "22:00", "end": "07:00" },
+      "expected": true
+    },
+    {
+      "why": "a Disaster RECOVERY does not wake anyone",
+      "time": "03:00",
+      "severity": 5,
+      "status": "RESOLVED",
+      "notif": { "disaster": true, "high": true, "average": true, "warning": true, "info": true },
+      "quietHours": { "start": "22:00", "end": "07:00" },
+      "expected": false
+    },
+    {
+      "why": "a Disaster UPDATE does not wake anyone",
+      "time": "03:00",
+      "severity": 5,
+      "status": "UPDATE",
+      "notif": { "disaster": true, "high": true, "average": true, "warning": true, "info": true },
+      "quietHours": { "start": "22:00", "end": "07:00" },
+      "expected": false
+    },
+    {
+      "why": "High is suppressed inside quiet hours",
+      "time": "03:00",
+      "severity": 4,
+      "status": "PROBLEM",
+      "notif": { "disaster": true, "high": true, "average": true, "warning": true, "info": true },
+      "quietHours": { "start": "22:00", "end": "07:00" },
+      "expected": false
+    },
+    {
+      "why": "High notifies outside quiet hours",
+      "time": "12:00",
+      "severity": 4,
+      "status": "PROBLEM",
+      "notif": { "disaster": true, "high": true, "average": true, "warning": true, "info": true },
+      "quietHours": { "start": "22:00", "end": "07:00" },
+      "expected": true
+    },
+    {
+      "why": "the wrapping window includes the late-evening side",
+      "time": "23:30",
+      "severity": 3,
+      "status": "PROBLEM",
+      "notif": { "disaster": true, "high": true, "average": true, "warning": true, "info": true },
+      "quietHours": { "start": "22:00", "end": "07:00" },
+      "expected": false
+    },
+    {
+      "why": "the end of the window is exclusive",
+      "time": "07:00",
+      "severity": 3,
+      "status": "PROBLEM",
+      "notif": { "disaster": true, "high": true, "average": true, "warning": true, "info": true },
+      "quietHours": { "start": "22:00", "end": "07:00" },
+      "expected": true
+    },
+    {
+      "why": "start === end disables quiet hours entirely",
+      "time": "03:00",
+      "severity": 2,
+      "status": "PROBLEM",
+      "notif": { "disaster": true, "high": true, "average": true, "warning": true, "info": true },
+      "quietHours": { "start": "00:00", "end": "00:00" },
+      "expected": true
+    },
+    {
+      "why": "Information maps to the info switch",
+      "time": "12:00",
+      "severity": 1,
+      "status": "PROBLEM",
+      "notif": { "disaster": true, "high": true, "average": true, "warning": true, "info": false },
+      "quietHours": { "start": "22:00", "end": "07:00" },
+      "expected": false
+    },
+    {
+      "why": "Not classified is treated as info",
+      "time": "12:00",
+      "severity": 0,
+      "status": "PROBLEM",
+      "notif": { "disaster": true, "high": true, "average": true, "warning": true, "info": false },
+      "quietHours": { "start": "22:00", "end": "07:00" },
+      "expected": false
+    },
+    {
+      "why": "a non-wrapping daytime window suppresses inside it",
+      "time": "13:00",
+      "severity": 3,
+      "status": "PROBLEM",
+      "notif": { "disaster": true, "high": true, "average": true, "warning": true, "info": true },
+      "quietHours": { "start": "12:00", "end": "14:00" },
+      "expected": false
+    }
+  ]
+}

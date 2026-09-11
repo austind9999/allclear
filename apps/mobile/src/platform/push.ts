@@ -1,0 +1,433 @@
+/**
+ * Push registration with the optional relay (services/push-relay) and
+ * foreground handling of incoming pushes. Native only; on the web every call
+ * is a no-op. Everything is wrapped so a missing plugin, a denied permission
+ * or an unreachable relay can never break the app.
+ *
+ * Device-side filtering (README "Push notifications": quiet hours and the
+ * per-severity switches are enforced on the device, so no preferences live on
+ * the relay) needs the OS notification to be raised by us rather than by the
+ * system: a payload that carries a visible alert is drawn before any app code
+ * runs and can no longer be suppressed. So a *silent* push (data only, no
+ * alert text) is turned into a local notification here, and only when
+ * `alertFor()` says the user's preferences allow it. A payload that does carry
+ * alert text is left alone - the OS has already shown it and a local
+ * notification would double it up.
+ */
+import { Capacitor } from '@capacitor/core';
+import type { PluginListenerHandle } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import type { ActionPerformed as LocalActionPerformed } from '@capacitor/local-notifications';
+import { PushNotifications } from '@capacitor/push-notifications';
+import type {
+  ActionPerformed,
+  Channel,
+  PushNotificationSchema,
+} from '@capacitor/push-notifications';
+import type { Severity } from '@allclear/zabbix-client';
+import { createCapacitorFetch } from '@/platform/http';
+
+/**
+ * The relay's `data.status` (services/push-relay/src/severity.ts EventStatus).
+ * A recovery must not be presented as a new problem, so it is parsed rather
+ * than dropped; an unrecognised or missing value stays null and is treated as
+ * a problem, which is what every pre-status relay build sent.
+ */
+export type PushStatus = 'PROBLEM' | 'RESOLVED' | 'UPDATE';
+
+export interface PushIncoming {
+  eventid: string | null;
+  severity: Severity | null;
+  status: PushStatus | null;
+  title: string;
+  body: string;
+  hostname: string | null;
+  /** Board name the relay suggests, used when this device does not know the host yet. */
+  boardHint: string | null;
+}
+
+/** Text for an OS notification the app raises itself. */
+export interface LocalAlert {
+  title: string;
+  body: string;
+}
+
+export interface PushHandlers {
+  /** Base URL of the relay; registration is skipped when null. */
+  relayUrl: string | null;
+  /** Current Zabbix session, so the relay can verify the device against that server. */
+  session(): { server: string; sessionid: string } | null;
+  /** A push arrived while the app is in the foreground. */
+  onReceived(n: PushIncoming): void;
+  /**
+   * Notification text for a silent push, or null when the device's own
+   * filtering (per-severity switches, quiet hours) says to stay quiet. The
+   * store answers this from data/notifyFilter, the same rule as the in-app
+   * banner, so a switched-off severity never reaches the lock screen either.
+   */
+  alertFor(n: PushIncoming): LocalAlert | null;
+  /** The user tapped a notification. */
+  onOpen(eventid: string): void;
+  /**
+   * The device's current notification preferences, sent with every
+   * registration so the relay can filter before it pushes. Null sends nothing,
+   * which the relay reads as "no filtering" - the pre-sync behaviour.
+   */
+  prefs?(): PushPrefs | null;
+  /**
+   * Called with the APNs/FCM token once it arrives, and null on sign-out, so
+   * the store can re-register when preferences change without restarting push.
+   */
+  onToken?(token: string | null): void;
+  fetchImpl?: typeof fetch;
+}
+
+/**
+ * The severity switches and quiet hours sent to the relay, which applies them
+ * server-side before it pushes anything. The shape is validated by
+ * parseDevicePrefs() in services/push-relay/src/notifyFilter.ts; the rules
+ * themselves are pinned by test-vectors/notify-filter.cases.json.
+ */
+export interface PushPrefs {
+  notif: Record<string, boolean>;
+  quietHours: { start: string; end: string };
+  /** Minutes to add to UTC for this device's local time; quiet hours are local. */
+  utcOffsetMinutes: number;
+}
+
+export type StopPush = () => Promise<void>;
+
+/**
+ * The relay calls go through the native layer on a device: the WebView's own
+ * `fetch` is blocked by CORS before it reaches the relay (see
+ * platform/http.ts). Tests and web builds keep the ordinary `fetch`.
+ */
+const relayFetch = (): typeof fetch =>
+  Capacitor.isNativePlatform() ? createCapacitorFetch() : fetch;
+
+/** How long the relay gets to answer the unregister call before we give up on it. */
+export const UNREGISTER_TIMEOUT_MS = 5_000;
+
+const asRecord = (v: unknown): Record<string, unknown> =>
+  typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {};
+
+const str = (v: unknown): string | null => {
+  if (typeof v === 'string' && v.length > 0) return v;
+  if (typeof v === 'number') return String(v);
+  return null;
+};
+
+export function parseSeverity(v: unknown): Severity | null {
+  const n = typeof v === 'string' ? Number(v) : typeof v === 'number' ? v : NaN;
+  if (Number.isInteger(n) && n >= 0 && n <= 5) return n as Severity;
+  return null;
+}
+
+/** The relay writes the word itself; anything else is not a status we know. */
+export function parseStatus(v: unknown): PushStatus | null {
+  if (typeof v !== 'string') return null;
+  const s = v.trim().toUpperCase();
+  return s === 'PROBLEM' || s === 'RESOLVED' || s === 'UPDATE' ? s : null;
+}
+
+/**
+ * The three Android channels the relay addresses (services/push-relay/src/severity.ts
+ * androidChannel()). Android 8+ drops an unknown channelId back to the default
+ * one, so these have to exist before the first push arrives or the Disaster
+ * channel's max importance - and the per-channel tuning the docs promise in
+ * Android's own settings - never applies.
+ */
+export const PUSH_CHANNELS: readonly Channel[] = [
+  {
+    id: 'allclear-disaster',
+    name: 'Disaster',
+    importance: 5,
+    visibility: 1,
+    sound: 'default',
+    vibration: true,
+  },
+  {
+    id: 'allclear-high',
+    name: 'High',
+    importance: 4,
+    visibility: 1,
+    sound: 'default',
+    vibration: true,
+  },
+  {
+    id: 'allclear-default',
+    name: 'Problems',
+    importance: 3,
+    visibility: 1,
+    sound: 'default',
+    vibration: true,
+  },
+];
+
+/** Channel for a severity, mirroring the relay's androidChannel(). */
+export function channelFor(severity: Severity | null): string {
+  if (severity === 5) return 'allclear-disaster';
+  if (severity === 4) return 'allclear-high';
+  return 'allclear-default';
+}
+
+/** Create the notification channels; android only, and never fatal. */
+export async function createAndroidChannels(): Promise<void> {
+  if (Capacitor.getPlatform() !== 'android') return;
+  for (const channel of PUSH_CHANNELS) {
+    try {
+      await PushNotifications.createChannel({ ...channel });
+    } catch {
+      // older Android, or a plugin without channel support: the OS default applies
+    }
+  }
+}
+
+/**
+ * True when the OS drew nothing for this payload (data-only / content-available),
+ * which is exactly when the app has to raise the notification itself.
+ */
+export function isSilentPush(n: PushNotificationSchema): boolean {
+  return !n.title && !n.body;
+}
+
+/**
+ * Stable notification id from the eventid, so a follow-up push about the same
+ * problem replaces its card instead of stacking (the relay does the same with
+ * the FCM `tag`). Falls back to a rolling id for payloads without an eventid.
+ */
+let rollingId = 0;
+export function localNotificationId(eventid: string | null): number {
+  const n = eventid === null ? NaN : Number(eventid);
+  if (Number.isSafeInteger(n) && n > 0) return (n % 2_000_000_000) + 1;
+  rollingId = (rollingId + 1) % 1_000_000;
+  return 2_000_000_001 + rollingId;
+}
+
+/**
+ * Normalise the relay payload. `data` carries eventid / hostname / severity /
+ * status on every push, plus `boardHint` when the webhook supplied one; a
+ * *silent* push carries the alert text in `data.subject` and `data.message` as
+ * well, because there is no alert for the OS to draw
+ * (services/push-relay/src/senders/types.ts notificationData). A visible push
+ * has it in `title` / `body` instead, so both are read - and an empty string
+ * counts as absent, not as "the title is blank".
+ *
+ * test/platform/push.test.ts feeds this function the relay's own
+ * notificationData() output, so the two key sets cannot drift apart silently.
+ */
+export function parsePush(n: PushNotificationSchema): PushIncoming {
+  const data = asRecord(n.data);
+  return {
+    eventid: str(data.eventid),
+    severity: parseSeverity(data.severity),
+    status: parseStatus(data.status),
+    title: str(n.title) ?? str(data.subject) ?? '',
+    body: str(n.body) ?? str(data.message) ?? '',
+    hostname: str(data.hostname) ?? str(data.host),
+    boardHint: str(data.boardHint),
+  };
+}
+
+export async function registerDevice(
+  relayUrl: string,
+  payload: {
+    deviceToken: string;
+    platform: string;
+    zabbixServer: string;
+    sessionid: string;
+    prefs?: PushPrefs | null;
+  },
+  fetchImpl: typeof fetch = relayFetch(),
+): Promise<boolean> {
+  try {
+    const res = await fetchImpl(`${relayUrl}/devices`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Tell the relay to forget this device. Called on sign-out so a phone that has
+ * left an account stops receiving that account's pages. Failures are ignored:
+ * the relay drops unknown tokens by itself when a push bounces, and a sign-out
+ * must never be blocked by an unreachable relay.
+ */
+export async function unregisterDevice(
+  relayUrl: string,
+  token: string,
+  fetchImpl: typeof fetch = relayFetch(),
+): Promise<boolean> {
+  if (!relayUrl || !token) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UNREGISTER_TIMEOUT_MS);
+  try {
+    const res = await fetchImpl(`${relayUrl}/devices/${encodeURIComponent(token)}`, {
+      method: 'DELETE',
+      signal: controller.signal,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Severity to iOS interruption level, mirroring interruptionLevel() in
+ * services/push-relay/src/severity.ts for the levels the app can actually set.
+ * `critical` is the relay's alone: see the note in presentLocally.
+ */
+function interruptionFor(severity: Severity | null): 'timeSensitive' | 'active' {
+  return severity === 5 || severity === 4 ? 'timeSensitive' : 'active';
+}
+
+/**
+ * Raise the OS notification for a silent push, if the device's own filtering
+ * allows it. No extra permission prompt: the push permission granted above is
+ * the same user-facing notification permission on both platforms.
+ */
+export async function presentLocally(n: PushIncoming, h: PushHandlers): Promise<boolean> {
+  try {
+    const alert = h.alertFor(n);
+    if (!alert) return false;
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: localNotificationId(n.eventid),
+          title: alert.title || n.title || 'Allclear',
+          body: alert.body || n.body || '',
+          channelId: channelFor(n.severity),
+          // Without these two the OS draws a silent, unprioritised banner:
+          // the plugin only sets a sound for a non-empty string, and an unset
+          // interruption level defaults to `active`, so severity would have no
+          // effect at all. `critical` is deliberately not used here - the
+          // plugin can set the level but cannot build the full-volume critical
+          // sound, so a critical page has to come from the relay as a visible
+          // push. This path is live on Android; iOS never reaches it, because
+          // @capacitor/push-notifications cannot receive a silent push.
+          sound: 'default',
+          interruptionLevel: interruptionFor(n.severity),
+          extra: { eventid: n.eventid },
+        },
+      ],
+    });
+    return true;
+  } catch {
+    // plugin missing or permission revoked: nothing to show, nothing to break
+    return false;
+  }
+}
+
+export async function startPush(h: PushHandlers): Promise<StopPush> {
+  const handles: PluginListenerHandle[] = [];
+  // The last token the OS handed us, so stop() can unregister it from the relay.
+  let deviceToken: string | null = null;
+  const stop: StopPush = async () => {
+    for (const handle of handles.splice(0)) {
+      try {
+        await handle.remove();
+      } catch {
+        // already removed
+      }
+    }
+    const token = deviceToken;
+    deviceToken = null;
+    h.onToken?.(null);
+    if (h.relayUrl && token) await unregisterDevice(h.relayUrl, token, h.fetchImpl);
+  };
+
+  try {
+    if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable('PushNotifications'))
+      return stop;
+
+    handles.push(
+      await PushNotifications.addListener('registration', (token) => {
+        const s = h.session();
+        if (!token.value) return;
+        deviceToken = token.value;
+        h.onToken?.(token.value);
+        if (!h.relayUrl || !s) return;
+        void registerDevice(
+          h.relayUrl,
+          {
+            deviceToken: token.value,
+            platform: Capacitor.getPlatform(),
+            zabbixServer: s.server,
+            sessionid: s.sessionid,
+            prefs: h.prefs?.() ?? null,
+          },
+          h.fetchImpl,
+        );
+      }),
+    );
+    handles.push(
+      await PushNotifications.addListener('registrationError', () => {
+        /* no token, no push - the app still polls */
+      }),
+    );
+    // Both platforms deliver a data-only push here whether the app is in the
+    // foreground or woken in the background (FCM data message / APNs
+    // content-available), so this one listener is the whole receiving side.
+    handles.push(
+      await PushNotifications.addListener('pushNotificationReceived', (n) => {
+        try {
+          const incoming = parsePush(n);
+          // The OS drew nothing for a silent push, so the device-side filter
+          // decides here whether anything is shown at all.
+          if (isSilentPush(n)) void presentLocally(incoming, h);
+          h.onReceived(incoming);
+        } catch {
+          /* never let a handler crash the listener */
+        }
+      }),
+    );
+    handles.push(
+      await PushNotifications.addListener(
+        'pushNotificationActionPerformed',
+        (a: ActionPerformed) => {
+          try {
+            const { eventid } = parsePush(a.notification);
+            if (eventid) h.onOpen(eventid);
+          } catch {
+            /* ignore */
+          }
+        },
+      ),
+    );
+    // A tap on a notification we raised ourselves lands in the same place.
+    try {
+      handles.push(
+        await LocalNotifications.addListener(
+          'localNotificationActionPerformed',
+          (a: LocalActionPerformed) => {
+            try {
+              const eventid = str(asRecord(a.notification.extra as unknown).eventid);
+              if (eventid) h.onOpen(eventid);
+            } catch {
+              /* ignore */
+            }
+          },
+        ),
+      );
+    } catch {
+      // no local-notifications plugin: push still works, minus device-side filtering
+    }
+
+    await createAndroidChannels();
+    let status = await PushNotifications.checkPermissions();
+    if (status.receive === 'prompt' || status.receive === 'prompt-with-rationale') {
+      status = await PushNotifications.requestPermissions();
+    }
+    if (status.receive === 'granted') await PushNotifications.register();
+  } catch {
+    // Plugin unavailable or permission flow failed: keep whatever listeners were attached.
+  }
+  return stop;
+}

@@ -1,0 +1,143 @@
+/*
+ * Hosts area: Hosts tab, board detail, board editor, host detail and the
+ * maintenance sheet. Values come from the design handoff; colours are tokens.
+ */
+
+/* ── section head with a count on the right (board detail kind sections) ── */
+.kind-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+.kind-head__n {
+  letter-spacing: 0;
+}
+
+/* ── board detail ── */
+.board-summary {
+  font-size: 14px;
+}
+.board-rules {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-neutral-500);
+}
+
+/* ── board editor ── */
+.editor-name {
+  min-height: 48px;
+  font-size: 18px;
+  font-family: var(--font-heading);
+  font-weight: var(--font-heading-weight);
+  letter-spacing: -0.01em;
+}
+.editor-air {
+  padding: 0 12px;
+}
+.editor-air .switch-row {
+  background: none;
+}
+.editor-pattern {
+  min-height: 44px;
+  font-size: 14px;
+  font-family: var(--font-mono);
+}
+.editor-error {
+  font-size: 12px;
+  margin-top: 5px;
+  color: var(--sev-high);
+}
+.editor-live {
+  font-size: 13px;
+  color: var(--color-neutral-400);
+}
+.btn.editor-delete {
+  min-height: var(--tap);
+  color: var(--sev-high);
+}
+.btn.editor-delete:active {
+  background: color-mix(in srgb, var(--sev-high) 18%, transparent);
+}
+
+/* ── host detail ── */
+.host-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+}
+.host-status__sep {
+  color: var(--color-neutral-600);
+}
+.host-status__addr {
+  color: var(--color-neutral-500);
+  overflow-wrap: anywhere;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-neutral-500);
+}
+.card-head > span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--color-neutral-600);
+}
+.latest-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.latest-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.latest-item__k {
+  font-size: 11px;
+  color: var(--color-neutral-500);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.latest-item__v {
+  font-family: var(--font-heading);
+  font-weight: var(--font-heading-weight);
+  font-size: 17px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.host-actions {
+  display: flex;
+  gap: 8px;
+}
+.host-actions .btn {
+  flex: 1;
+  min-height: 46px;
+  font-size: 14px;
+  gap: 8px;
+}
+.host-actions .btn--accent {
+  color: var(--color-accent);
+}

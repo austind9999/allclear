@@ -1,0 +1,519 @@
+# Allclear push relay
+
+Zabbix cannot talk to APNs or FCM. The relay is a small Fastify service (Node 20, one Docker
+image) that receives the **Allclear push** webhook media type from Zabbix and forwards each alert
+to the phones its recipient registered from the Allclear app.
+
+```
+Allclear app ──(deviceToken, zabbixServer, sessionid)──▶ POST /devices ──▶ user.checkAuthentication
+                                                                             on the user's OWN Zabbix
+Zabbix action ──(webhook + x-allclear-secret)───────────▶ POST /notify ───▶ APNs / FCM ──▶ phones
+```
+
+Every hostname and person below is invented (`push.example.com`, `zabbix.example.com`,
+`ada.dawson`). The Zabbix side (media type, action, macros) is in [`../../zabbix/README.md`](../../zabbix/README.md);
+the wider deployment guide is [`../../docs/DEPLOY.md`](../../docs/DEPLOY.md#4-the-push-relay).
+
+## Contents
+
+1. [What it does](#1-what-it-does)
+2. [Security model](#2-security-model)
+3. [Endpoints](#3-endpoints)
+4. [Configuration](#4-configuration)
+5. [APNs setup (iOS)](#5-apns-setup-ios)
+6. [FCM setup (Android)](#6-fcm-setup-android)
+7. [Running](#7-running)
+8. [Reverse proxy and TLS](#8-reverse-proxy-and-tls)
+9. [Health check](#9-health-check)
+10. [Troubleshooting](#10-troubleshooting)
+11. [Development](#11-development)
+
+## 1. What it does
+
+1. After a successful sign-in the app calls `POST /devices` with its push token, platform, the
+   Zabbix server URL the user typed, and the Zabbix session id it just received.
+2. The relay asks **that** Zabbix server `user.checkAuthentication` with the session id. Only when
+   Zabbix confirms it does the relay store the device, together with the username Zabbix returned.
+   The relay has no accounts, passwords or invitations of its own.
+3. A Zabbix action sends a message through the `Allclear push` media type. The media's _Send to_
+   is the user's Zabbix username, so the webhook arrives at `POST /notify` with that username as
+   `recipient`, plus the event id, severity, status, subject and body.
+4. The relay finds every device registered for that username on that Zabbix server and sends one
+   **silent** push per device - an APNs background push (`content-available: 1`) or a data-only FCM
+   message, both carrying the event id, severity, subject and message. Repeats of the same event
+   inside 60 seconds are dropped, and tokens the provider reports as dead are deleted.
+5. The app wakes, runs the user's quiet hours and per-severity switches over the payload, and
+   raises the notification itself - or stays quiet. Nothing is drawn unless the app decides to
+   draw it.
+
+Per-user routing, escalation and de-duplication across groups therefore live in Zabbix; quiet hours
+and per-severity switches live on the phone; the relay only carries the message and holds no
+preferences.
+
+A silent push has a cost: it depends on the app being woken, which iOS does not always do promptly
+(see [Silent pushes and the delivery trade-off](#42-silent-pushes-and-the-delivery-trade-off)).
+Deployments that would rather have a guaranteed page than working quiet hours set
+`RELAY_VISIBLE_ALERTS=true`, and the relay goes back to sending an alert the OS draws by itself.
+
+## 2. Security model
+
+- **No accounts.** Registration proves that the caller holds a valid session on the Zabbix server
+  it names; the relay trusts Zabbix's answer for the username. Nothing to sign up for, nothing to
+  leak, no relay-side permission model that could drift from Zabbix.
+- **What is stored** (JSON file, `STORE_PATH`, mode `0600`): platform, device token, normalised
+  Zabbix server URL, username, user id, a **sha256 of the session id** (so a re-registration can be
+  recognised, never re-used), and two timestamps. Never a password, never the session id itself,
+  never problem contents beyond the 60-second in-memory de-duplication key.
+- **Webhook authentication.** `POST /notify` requires the `x-allclear-secret` header. It is
+  compared in constant time and rate-limited to 60 requests per minute per secret. A second bucket
+  caps **unauthenticated** attempts at 20 per minute per source address: it is charged before the
+  comparison and refunded when the secret matches, so guessing is limited while a correctly
+  configured Zabbix server never meets it. Someone holding the secret can make registered phones
+  ring; they cannot register or list devices.
+- **Registration restrictions.** `ALLOWED_ZABBIX_SERVERS` limits which Zabbix servers devices may
+  register against, so a stranger cannot point the relay at their own Zabbix and use your APNs key.
+  Zabbix servers must be `https` unless `ALLOW_HTTP_ZABBIX=true` (lab only - the session id
+  travels in the request).
+- **Registration rate.** `POST /devices` is capped at 10 requests per minute per source address,
+  before the session is verified, so the relay cannot be used to probe Zabbix sessions.
+- **Unregister is by token.** `DELETE /devices/:token` needs no other credential: knowing a device
+  token lets you unregister only that device, and the app calls it on sign-out.
+- **Logging.** Only the route pattern, status code and timing are logged per request; device
+  tokens appear as sha256 hashes; the `x-allclear-secret` and `Authorization` headers are redacted.
+  Set `LOG_LEVEL=debug` for more detail, never for secrets.
+- **Limits.** Request bodies over 64 KB are rejected; `trustProxy` is on so `X-Forwarded-For`
+  from your reverse proxy is honoured in logs; every input is schema-validated before use.
+
+## 3. Endpoints
+
+| Method and path          | Caller  | Auth                       | Success                                   |
+| ------------------------ | ------- | -------------------------- | ----------------------------------------- |
+| `GET /healthz`           | anyone  | none                       | `200 {"ok":true,"apns":true,"fcm":false}` |
+| `POST /devices`          | the app | a valid Zabbix session id  | `200 {"registered":true}`                 |
+| `DELETE /devices/:token` | the app | the token itself           | `204`                                     |
+| `POST /notify`           | Zabbix  | header `x-allclear-secret` | `200 {"sent":1,"failed":0}`               |
+
+### `GET /healthz`
+
+```sh
+curl -s https://push.example.com/healthz
+# {"ok":true,"apns":true,"fcm":true}
+```
+
+`apns` / `fcm` say whether that platform's sender initialised (key file readable, service account
+valid). A relay with both `false` starts fine but can only log.
+
+### `POST /devices`
+
+```sh
+curl -s -X POST https://push.example.com/devices \
+  -H 'content-type: application/json' \
+  -d '{
+        "deviceToken": "<APNs or FCM token from the phone>",
+        "platform": "ios",
+        "zabbixServer": "https://zabbix.example.com",
+        "sessionid": "<session id returned by user.login>"
+      }'
+# {"registered":true}
+```
+
+| Field          | Rules                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------ |
+| `deviceToken`  | 8-4096 characters                                                                                      |
+| `platform`     | `ios` or `android`                                                                                     |
+| `zabbixServer` | Absolute URL; `https://host/`, `https://host/zabbix/` and `.../api_jsonrpc.php` all normalise          |
+| `sessionid`    | 8-4096 characters; sent to `zabbixServer/api_jsonrpc.php` as `user.checkAuthentication` and not stored |
+
+Errors: `400 invalid_server` (not an absolute http(s) URL), `403 server_not_allowed` (http when
+not allowed, or origin not in `ALLOWED_ZABBIX_SERVERS`), `403 invalid_session` (Zabbix rejected
+the session - sign in again), `429 rate_limited` (more than 10 registrations a minute from this
+address), `502 zabbix_unreachable` (the relay could not reach that Zabbix).
+Re-registering the same token refreshes it; a device that switches user is simply re-verified.
+
+### `DELETE /devices/:token`
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' -X DELETE "https://push.example.com/devices/<token>"
+# 204
+```
+
+Always `204`, whether or not the token was known. The app calls this on sign-out, on switching
+account and when the session expires, with a 5-second timeout and failures ignored - signing out
+must never wait on the relay.
+
+### `POST /notify`
+
+This is what the Zabbix media type sends. To exercise it by hand:
+
+```sh
+curl -s -X POST https://push.example.com/notify \
+  -H 'content-type: application/json' \
+  -H "x-allclear-secret: $ALLCLEAR_WEBHOOK_SECRET" \
+  -d '{
+        "eventid":   "90001",
+        "hostname":  "KXYZ transmitter",
+        "severity":  "4",
+        "subject":   "High — KXYZ transmitter",
+        "message":   "Reflected power above 5 %",
+        "status":    "1",
+        "recipient": "ada.dawson",
+        "server":    "https://zabbix.example.com"
+      }'
+# {"sent":1,"failed":0}
+```
+
+| Field       | Required | Rules                                                                                                                                                                                     |
+| ----------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `eventid`   | yes      | 1-64 characters (`{EVENT.ID}`); also the APNs thread/collapse id and the notification id the app reuses (the FCM tag with visible alerts), so problem, update and resolved stack together |
+| `severity`  | yes      | `0`-`5` (`{EVENT.NSEVERITY}`) or a name: Not classified, Information, Warning, Average, High, Disaster                                                                                    |
+| `status`    | yes      | `1` / `PROBLEM`, `0` / `RESOLVED` / `OK` / `RECOVERY`, or `UPDATE`                                                                                                                        |
+| `recipient` | yes      | Zabbix username, compared exactly with what Zabbix returned at registration (`{ALERT.SENDTO}`)                                                                                            |
+| `hostname`  | no       | up to 512 characters; used as the title when `subject` is empty                                                                                                                           |
+| `subject`   | no       | up to 1024 characters - the notification title (`{ALERT.SUBJECT}`); travels in the push `data` so the app can compose the notification                                                    |
+| `message`   | no       | up to 4096 characters - the notification body (`{ALERT.MESSAGE}`); likewise                                                                                                               |
+| `server`    | no       | Zabbix URL (`{$ZABBIX.URL}`); when present only devices registered for that **origin** match, so one relay can serve several servers                                                      |
+| `boardHint` | no       | up to 256 characters; passed through to the app for deep-linking                                                                                                                          |
+
+Responses: `200 {"sent":n,"failed":m}` (`sent: 0` is still success - the recipient has no
+registered phone, or the same event was already delivered inside 60 seconds); `400
+invalid_severity` / `invalid_status` / `invalid_server`; `401 unauthorized` (missing or wrong
+secret); `429 rate_limited` with a `retry-after` header. The Zabbix media type throws on anything
+but 2xx so the alert shows as failed in Zabbix and is retried.
+
+## 4. Configuration
+
+All settings are environment variables, validated once at start-up; every problem is reported in
+one list. `.env.example` in this folder is a commented template.
+
+| Variable                   | Required    | Default                         | Meaning                                                                                                                                                                                                                                                        |
+| -------------------------- | ----------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ALLCLEAR_WEBHOOK_SECRET`  | **yes**     | -                               | Shared secret Zabbix sends in `x-allclear-secret`; at least 16 characters. Generate with `openssl rand -hex 32` and set the same value as the Zabbix global macro `{$ALLCLEAR.SECRET}`.                                                                        |
+| `PORT`                     | no          | `8080`                          | Listen port (1-65535)                                                                                                                                                                                                                                          |
+| `HOST`                     | no          | `0.0.0.0`                       | Listen address                                                                                                                                                                                                                                                 |
+| `ALLOWED_ZABBIX_SERVERS`   | no          | any                             | Comma-separated origins devices may register against, e.g. `https://zabbix.example.com,https://monitor.example.net:8443`. Strongly recommended for anything reachable from the internet.                                                                       |
+| `ALLOW_HTTP_ZABBIX`        | no          | `false`                         | Accept `http://` Zabbix servers. Lab use only: session ids travel unencrypted.                                                                                                                                                                                 |
+| `STORE_PATH`               | no          | `./data/devices.json`           | Device registrations (JSON, written atomically via a `.tmp` rename). In Docker: `/data/devices.json` on the `/data` volume.                                                                                                                                    |
+| `RELAY_VISIBLE_ALERTS`     | no          | `false`                         | `false` sends silent, data-only pushes the app re-raises after applying quiet hours and the per-severity switches. `true` sends an alert the OS draws by itself: delivered even when the app is force-quit, but no longer suppressible on the device. See 4.2. |
+| `LOG_LEVEL`                | no          | `info`                          | `fatal` `error` `warn` `info` `debug` `trace` `silent`                                                                                                                                                                                                         |
+| `LOG_PRETTY`               | no          | on unless `NODE_ENV=production` | Human-readable logs; needs the `pino-pretty` devDependency, which the Docker image does not ship (it falls back to JSON and says so).                                                                                                                          |
+| `NODE_ENV`                 | no          | `development`                   | Set `production` in deployments (JSON logs, no pretty transport)                                                                                                                                                                                               |
+| `APNS_KEY_PATH`            | for iOS     | -                               | Path to the `.p8` APNs authentication key                                                                                                                                                                                                                      |
+| `APNS_KEY_ID`              | for iOS     | -                               | The key's 10-character id                                                                                                                                                                                                                                      |
+| `APNS_TEAM_ID`             | for iOS     | -                               | Your Apple Developer Team ID                                                                                                                                                                                                                                   |
+| `APNS_BUNDLE_ID`           | for iOS     | -                               | Bundle identifier of the iOS app; used as the APNs `apns-topic`                                                                                                                                                                                                |
+| `APNS_PRODUCTION`          | no          | `true`                          | `true` → `api.push.apple.com` (TestFlight, App Store, enterprise builds); `false` → the sandbox (Xcode debug builds). Must match how the app was built.                                                                                                        |
+| `APNS_CRITICAL`            | no          | `false`                         | Send **Disaster problems** with the `critical` interruption level and critical sound. Only after Apple grants the Critical Alerts entitlement and the app is built with it.                                                                                    |
+| `FCM_SERVICE_ACCOUNT_PATH` | for Android | -                               | Path to the Firebase service account JSON                                                                                                                                                                                                                      |
+
+Setting none of the four `APNS_*` values disables iOS push with a start-up warning; setting some
+but not all also disables it and names the missing ones. `FCM_SERVICE_ACCOUNT_PATH` unset disables
+Android push. A key file that exists but cannot be read or parsed disables that platform as well
+and the reason appears in the first log lines - check `GET /healthz` after every deploy.
+
+### 4.1 What the payload looks like
+
+**Silent (default, `RELAY_VISIBLE_ALERTS=false`).** Nothing the OS can draw.
+
+| APNs                                                               | FCM                                                            |
+| ------------------------------------------------------------------ | -------------------------------------------------------------- |
+| `apns-push-type: background`, priority `5` (APNs requires it)      | data-only message: no top-level `notification`                 |
+| `aps.content-available: 1`; no `alert`, no `sound`, no `badge`     | no `android.notification` block, so the relay names no channel |
+| `aps.thread-id` and `apns-collapse-id` = event id                  | `android.priority: high`, `android.ttl: 3600000`               |
+| custom data: `eventid` `hostname` `severity` `status` `boardHint`? | the same `data` dictionary                                     |
+| plus `subject` and `message` - the alert text for the app to use   | plus `subject` and `message`                                   |
+
+The app reads every one of those keys (see `parsePush` in `apps/mobile/src/platform/push.ts`;
+`apps/mobile/test/platform/push.test.ts` drives this module's own `notificationData()` into it, so
+a renamed key fails a test rather than shipping). `status: RESOLVED` titles the notification
+"Resolved" and stops it ringing through quiet hours; `boardHint` names the board on a phone that
+has not polled that host yet. The app
+decides with the user's quiet hours and per-severity switches whether to show anything, and if so
+raises a local notification on the channel `channelFor(severity)` picks - `allclear-disaster`,
+`allclear-high` or `allclear-default`, the same three ids `severity.ts` knows. **In this mode the
+relay does not select an Android channel; the app does.** Its notification id is derived from the
+event id, so an update or a recovery replaces the earlier card the way the FCM `tag` used to.
+
+**Visible (`RELAY_VISIBLE_ALERTS=true`).** The pre-1.0 behaviour, unchanged.
+
+| APNs                                                                         | FCM                                                                                |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `apns-push-type: alert`, priority `10`, `aps.alert` = subject / message      | top-level `notification` = subject / message                                       |
+| `aps.sound: default`, `aps.interruption-level` from severity (see section 5) | `android.notification.channelId` from severity, `tag` = event id, `sound: default` |
+| `aps.thread-id` and `apns-collapse-id` = event id                            | `android.priority: high`, `android.ttl: 3600000`                                   |
+| custom data without `subject` / `message` (the text is already in the alert) | the same `data` dictionary                                                         |
+
+The text is left out of `data` here on purpose: a Zabbix `{ALERT.MESSAGE}` may be 4096 characters
+and repeating it would push the APNs payload past its 4 KB limit.
+
+### 4.2 Silent pushes and the delivery trade-off
+
+Silent pushes are the only way the app's quiet hours and per-severity switches can suppress a
+notification: a payload that carries alert text is drawn by the OS **before any app code runs** and
+cannot be withdrawn. The cost is that delivery now depends on the app being woken, and the
+platforms make no promise about that.
+
+- **iOS throttles background pushes.** They are budgeted, and the system may hold or coalesce them
+  when the device is in Low Power Mode, on a poor connection, or when the user rarely opens the
+  app. A Disaster can therefore arrive minutes late rather than at once.
+- **A force-quit iOS app does not run background handlers at all.** If the user has swiped Allclear
+  out of the app switcher, a background push wakes nothing and no notification appears until the
+  app is opened again. (Android is more forgiving: a high-priority data message wakes an app that
+  was merely backgrounded, but a **force-stopped** app - _Settings → Apps → Force stop_ - is also
+  never woken.)
+- **Critical Alerts need a visible alert.** The full-volume _sound_ lives in the aps alert payload
+  and only the relay builds it, so `APNS_CRITICAL=true` only has an effect when
+  `RELAY_VISIBLE_ALERTS=true` as well. Note the interruption level itself is not the obstacle: it is
+  a property of the notification content, and a locally raised notification can be `.critical` too.
+
+Choose per deployment:
+
+| You want                                                             | Set                                    |
+| -------------------------------------------------------------------- | -------------------------------------- |
+| Quiet hours and the per-severity switches to actually silence a page | `RELAY_VISIBLE_ALERTS=false` (default) |
+| Every page delivered, force-quit app and Low Power Mode included     | `RELAY_VISIBLE_ALERTS=true`            |
+
+With `true`, the on-device switches still gate the in-app banner and the Settings preview, but the
+lock-screen notification is out of the app's hands - users silence it with an iOS Focus mode or by
+turning the per-severity Android channel down instead. The relay logs
+`alerts: "visible" | "silent"` at start-up and warns when visible alerts are on, so which mode a
+box is running in is never a guess.
+
+## 5. APNs setup (iOS)
+
+1. **Create an APNs key.** [developer.apple.com](https://developer.apple.com/account) →
+   _Certificates, Identifiers & Profiles → Keys → +_. Name it, tick **Apple Push Notifications
+   service (APNs)**, _Continue_, _Register_, **Download**. The `.p8` file can be downloaded exactly
+   once; store it with your other secrets. Note the **Key ID** shown next to the key.
+2. **Team ID.** _Membership details_ in the developer account (10 characters).
+3. **Bundle ID.** The identifier of the iOS app (_Identifiers → App IDs_), which must have the
+   **Push Notifications** capability enabled. It is the APNs topic; a token from an app with a
+   different bundle id is rejected with `DeviceTokenNotForTopic`.
+4. **Environment.** One key works for both APNs environments, but a device token is valid in only
+   one of them. Set `APNS_PRODUCTION=true` for TestFlight, App Store and enterprise/MDM builds,
+   `false` for Xcode debug builds. A mismatch shows up as `BadDeviceToken`, and the relay deletes
+   that registration; the app re-registers on its next launch once the setting is right.
+5. **Relay settings.**
+
+   ```sh
+   APNS_KEY_PATH=/keys/AuthKey_ABC123DEFG.p8
+   APNS_KEY_ID=ABC123DEFG
+   APNS_TEAM_ID=TEAM123456
+   APNS_BUNDLE_ID=org.example.allclear
+   APNS_PRODUCTION=true
+   ```
+
+   In Docker mount the key read-only (`-v /srv/allclear/keys:/keys:ro`). The `keys/` folder and
+   `*.p8` are git-ignored.
+
+**Background Modes.** The default silent payload only works when the iOS app is built with
+_Background Modes → Remote notifications_ (`docs/DEPLOY.md` section 2.3 lists the capabilities).
+Without it iOS delivers the background push to nothing and no notification is ever raised.
+
+**Time Sensitive notifications.** With `RELAY_VISIBLE_ALERTS=true` the relay sends High and
+Disaster problems with `interruption-level: time-sensitive`, which breaks through Focus modes and
+notification summaries when the app has the **Time Sensitive Notifications** capability (Xcode →
+_Signing & Capabilities → + Capability_). Everything else is `active`; recoveries and updates never
+ring through a silenced phone. No Apple approval is needed for Time Sensitive. In the default
+silent mode the interruption level is not part of the payload - the app raises the notification and
+the OS treats it as a normal local notification.
+
+**Critical Alerts (Disaster).** Critical alerts play a sound at full volume even when the phone
+is muted or in Do Not Disturb. They need `RELAY_VISIBLE_ALERTS=true` (the level lives in the alert
+payload the relay sends) plus an entitlement Apple grants per app:
+
+1. Request it at _Contact Us → Request → Critical Alerts Notifications Entitlement_ in the
+   developer account, describing the on-call use (transmitter and infrastructure outages that must
+   wake someone). Allow a few days.
+2. Once granted, enable **Critical Alerts** on the App ID under _Additional Capabilities_, add
+   `com.apple.developer.usernotifications.critical-alerts` to the app's entitlements, rebuild and
+   re-provision. The app then asks the user for critical-alert permission.
+3. Set `APNS_CRITICAL=true` **and** `RELAY_VISIBLE_ALERTS=true` on the relay. Until the entitlement
+   is in the build, leave `APNS_CRITICAL` at `false`: the relay then sends Disaster as Time
+   Sensitive, which is the most an unentitled app can show. With the default silent mode neither
+   setting has an effect - see 4.2.
+
+## 6. FCM setup (Android)
+
+1. Create or open the Firebase project that the Android app is registered in (the app's
+   `google-services.json` comes from the same project; see `docs/DEPLOY.md`).
+2. _Project settings → Cloud Messaging_: make sure the **Firebase Cloud Messaging API (V1)** is
+   enabled (it links to the Google Cloud console if not).
+3. _Project settings → Service accounts → Generate new private key_. Download the JSON, store it
+   with your secrets, and point `FCM_SERVICE_ACCOUNT_PATH` at it
+   (`/keys/firebase-service-account.json` in the compose example). `*service-account*.json` is
+   git-ignored.
+4. Nothing else is needed on the relay. Messages go out at Android priority `high` with a one-hour
+   TTL. By default they are **data-only**, so the relay names no notification channel: the app
+   picks one of the three channels it creates on first launch - `allclear-disaster`,
+   `allclear-high`, `allclear-default` - when it raises the notification, and users still tune
+   sound and vibration per channel in Android settings. It also derives the notification id from
+   the event id, so an update or a recovery replaces the original card. With
+   `RELAY_VISIBLE_ALERTS=true` the relay chooses the channel from the severity itself and sets
+   `tag` to the event id instead.
+
+## 7. Running
+
+### Docker
+
+The build context is this folder, so the same command works from the repository root, from CI, or
+from a checkout that contains only `services/push-relay`:
+
+```sh
+docker build -t allclear-push-relay services/push-relay
+
+docker run -d --name allclear-push-relay --restart unless-stopped \
+  -p 127.0.0.1:8080:8080 \
+  --env-file /srv/allclear/relay.env \
+  -e STORE_PATH=/data/devices.json \
+  -e APNS_KEY_PATH=/keys/AuthKey.p8 \
+  -e FCM_SERVICE_ACCOUNT_PATH=/keys/firebase-service-account.json \
+  -v /srv/allclear/keys:/keys:ro \
+  -v allclear-relay-data:/data \
+  allclear-push-relay
+```
+
+The image runs as the unprivileged `node` user, exposes 8080, keeps registrations on the `/data`
+volume (mount it, or every phone has to sign in again after an upgrade) and defines a
+`HEALTHCHECK` against `/healthz`.
+
+### Docker Compose
+
+```sh
+cd services/push-relay
+cp docker-compose.example.yml docker-compose.yml
+cp .env.example .env            # fill in ALLCLEAR_WEBHOOK_SECRET and the APNS_* / FCM_* values
+mkdir -p keys                   # AuthKey.p8 and firebase-service-account.json go here
+docker compose up -d --build
+docker compose logs -f push-relay
+```
+
+`docker-compose.example.yml` binds the relay to `127.0.0.1:8080` and contains a commented Caddy
+service that terminates TLS with an automatic certificate; uncomment it if you have no proxy
+already.
+
+### Without Docker
+
+Node 20 or newer. From the repository root:
+
+```sh
+pnpm install
+pnpm build                      # compiles to services/push-relay/dist
+set -a; . services/push-relay/.env; set +a
+node services/push-relay/dist/server.js
+```
+
+For development, `pnpm dev:relay` (or `pnpm --filter @allclear/push-relay dev`) runs `tsx watch`
+with pretty logs.
+
+## 8. Reverse proxy and TLS
+
+The relay speaks plain HTTP and is meant to sit behind a TLS terminator on the same host. Both the
+Zabbix server (outbound webhooks) and the phones (registration) must reach it over **HTTPS** with
+a certificate they trust; the Zabbix webhook has no "ignore certificate" switch.
+
+nginx:
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name push.example.com;
+    ssl_certificate     /etc/letsencrypt/live/push.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/push.example.com/privkey.pem;
+
+    location / {
+        proxy_pass         http://127.0.0.1:8080;
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto https;
+        client_max_body_size 64k;    # the relay rejects larger bodies anyway
+    }
+}
+```
+
+Caddy (one line, automatic Let's Encrypt):
+
+```
+push.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+Optional hardening at the proxy: allow `POST /notify` only from your Zabbix server's addresses,
+and expose `/devices` only to the networks your phones use (or everywhere - registration is
+already gated by a live Zabbix session). Then build the app with
+`VITE_PUSH_RELAY_URL=https://push.example.com` and set the Zabbix macro
+`{$ALLCLEAR.RELAY_URL}` to the same value.
+
+## 9. Health check
+
+```sh
+curl -s https://push.example.com/healthz
+# {"ok":true,"apns":true,"fcm":true}
+```
+
+- `ok` is `true` whenever the process is serving; `apns` / `fcm` tell you which senders
+  initialised at start-up. A platform that is `false` when you expected `true` means a missing or
+  unreadable key; the reason is in the first log lines after start.
+- The Dockerfile's `HEALTHCHECK` polls the same path every 30 s; `docker ps` shows `healthy`.
+- Monitor the relay from Zabbix itself: an HTTP agent item on `https://push.example.com/healthz`
+  with a JSONPath preprocessing step `$.ok` (and `$.apns`, `$.fcm`), and a trigger when any of
+  them is not `true`. If the relay is down, Zabbix's own webhook failures also appear in
+  _Reports → Action log_.
+
+## 10. Troubleshooting
+
+| Symptom                                                                               | Cause and fix                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Exits at start with `Invalid configuration:` and a list                               | Fix every listed variable at once (`ALLCLEAR_WEBHOOK_SECRET` missing or shorter than 16 characters is the usual one). `.env.example` documents each.                                                                                                                                                                                                                                  |
+| Log says `APNs disabled: ENOENT ...` or `FCM disabled: ...`                           | Wrong path or the key is not mounted into the container. Check the `-v .../keys:/keys:ro` mount and that `APNS_KEY_PATH` / `FCM_SERVICE_ACCOUNT_PATH` are the paths **inside** the container.                                                                                                                                                                                         |
+| `/notify` answers `401 unauthorized`                                                  | The Zabbix macro `{$ALLCLEAR.SECRET}` and `ALLCLEAR_WEBHOOK_SECRET` differ. Re-paste both; the relay trims surrounding whitespace, Zabbix does not. Restart the relay after editing `.env`.                                                                                                                                                                                           |
+| `/notify` answers `429 rate_limited`                                                  | More than 60 webhooks per minute with the right secret, or more than 20 attempts a minute from this address with a wrong one. Usually a flapping trigger or an action that notifies a very large group; Zabbix retries automatically after its _Attempt interval_.                                                                                                                    |
+| `/devices` answers `429 rate_limited`                                                 | More than 10 registrations a minute from one address - normally many phones behind one NAT re-registering at once. They retry at the next sign-in; raise the limit only after ruling out a sign-in loop.                                                                                                                                                                              |
+| `/notify` answers `400 invalid_severity` / `invalid_status`                           | Someone used the Zabbix **Test** dialog without replacing `{EVENT.NSEVERITY}` / `{EVENT.VALUE}`, or a hand-written integration sends unexpected values. Accepted values are in section 3.                                                                                                                                                                                             |
+| `/notify` answers `200 {"sent":0,"failed":0}` and no push arrives                     | No device is registered for that `recipient` on that `server`. The user must have signed in to the app since the relay went live; _Send to_ must be the username, not an email; `{$ZABBIX.URL}` must have the same origin as the server URL entered in the app. Or the same `eventid`+`status`+`recipient` was sent inside the last 60 s (the log says `duplicate inside window`).    |
+| `"failed":1` with `notify: send failed ... BadDeviceToken` / `DeviceTokenNotForTopic` | The token belongs to the other APNs environment (`APNS_PRODUCTION` mismatch) or to a different bundle id. The relay removed that registration; fix the setting and relaunch the app so it re-registers.                                                                                                                                                                               |
+| `"failed":1` with `notify: send failed ... PayloadTooLarge`                           | A `{ALERT.MESSAGE}` close to the 4096-character maximum leaves no room inside the 4 KB APNs payload. Shorten the media type's message template - the app shows the full problem once it is opened, so the notification only needs the headline.                                                                                                                                       |
+| `"failed":1` with `notify: platform not configured on this relay`                     | A device of a platform whose sender is disabled (see `/healthz`). Configure the APNs or FCM variables.                                                                                                                                                                                                                                                                                |
+| App shows `403 server_not_allowed` while registering                                  | The Zabbix origin is not in `ALLOWED_ZABBIX_SERVERS` (compare scheme, host **and** port), or it is `http://` and `ALLOW_HTTP_ZABBIX` is `false`.                                                                                                                                                                                                                                      |
+| App shows `403 invalid_session`                                                       | Zabbix rejected the session (expired, auto-logout, server upgrade). Signing in again re-registers.                                                                                                                                                                                                                                                                                    |
+| App shows `502 zabbix_unreachable`                                                    | The relay cannot reach the user's Zabbix: DNS, firewall, or a private CA the relay does not trust. Mount the CA and set `NODE_EXTRA_CA_CERTS=/keys/ca.pem`, or use a public certificate on Zabbix.                                                                                                                                                                                    |
+| Pushes arrive but do not break through Focus                                          | Expected in the default silent mode: the app raises the notification itself and cannot build the full-volume critical sound, even though it can set the interruption level. Set `RELAY_VISIBLE_ALERTS=true` (and see 4.2 for what that costs); then check the app build has the Time Sensitive capability, or for Disaster the Critical Alerts entitlement with `APNS_CRITICAL=true`. |
+| Nothing appears on iOS until the app is opened                                        | A force-quit iOS app runs no background handler, and iOS throttles background pushes in Low Power Mode. Both are inherent to silent pushes - section 4.2. `RELAY_VISIBLE_ALERTS=true` trades the device-side quiet hours away for guaranteed delivery.                                                                                                                                |
+| Nothing appears on Android and the log says `"sent":1`                                | The app was **force-stopped** (_Settings → Apps → Allclear → Force stop_), so Android delivers no data message to it. Opening the app once is enough. Also check the notification permission (Android 13+) is granted.                                                                                                                                                                |
+| A notification arrives during quiet hours                                             | Check `RELAY_VISIBLE_ALERTS` - with `true` the OS draws the alert before the app can filter it. Disaster is also designed to ring through quiet hours; a severity whose switch is off never notifies at all.                                                                                                                                                                          |
+| `Device store ... is not readable` at start                                           | `devices.json` is corrupt or has a foreign shape. Move it aside (registrations are lost; phones re-register on next launch) or restore it from a backup of the volume.                                                                                                                                                                                                                |
+| `LOG_PRETTY requested but pino-pretty is not installed`                               | Expected in the Docker image; set `LOG_PRETTY=false` or ignore. Logs are JSON.                                                                                                                                                                                                                                                                                                        |
+| Duplicate pushes on one phone                                                         | The phone is registered twice with different tokens (rare: a reinstall that produced a new token before the old one was reported dead). The stale token disappears on the first `Unregistered` answer from the provider.                                                                                                                                                              |
+
+Set `LOG_LEVEL=debug` while diagnosing; every `/notify` logs `dispatched` with `sent`/`failed`
+counts and every failed send logs the provider's reason. Nothing at any level logs the secret,
+session ids or raw device tokens.
+
+## 11. Development
+
+```
+src/
+  server.ts       entry point: config → senders → store → Fastify, graceful shutdown
+  app.ts          routes, JSON schemas, x-allclear-secret check, rate limit hook
+  config.ts       environment parsing; every problem reported at once
+  zabbix.ts       user.checkAuthentication verifier and URL normalisation
+  store.ts        JSON device store keyed by sha256(token), atomic writes
+  notify.ts       fan-out per recipient, de-duplication, dead-token cleanup
+  dedupe.ts       60-second seen-recently window
+  rateLimit.ts    token buckets (60/min per secret, 20/min per address on /notify, 10/min on /devices)
+  severity.ts     Zabbix severity/status parsing, APNs interruption level, Android channel
+                  (both only used when RELAY_VISIBLE_ALERTS=true)
+  senders/        apns.ts (apns2, HTTP/2 + JWT), fcm.ts (firebase-admin), types.ts
+test/             vitest: routes via app.inject(), fake verifier and senders, store, config
+```
+
+From the repository root:
+
+```sh
+pnpm --filter @allclear/push-relay typecheck
+./node_modules/.bin/eslint services/push-relay
+./node_modules/.bin/vitest run --project push-relay
+```
+
+The relay has no dependency on the app or the client package; it builds and ships from this folder
+alone.

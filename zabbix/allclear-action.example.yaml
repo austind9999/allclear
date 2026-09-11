@@ -1,0 +1,102 @@
+# "Allclear · notify on-call" - example Zabbix trigger action.
+#
+# Zabbix has no import for actions: configuration export/import covers host groups, templates,
+# hosts, maps, images and media types only (6.0 and 7.x alike). This file is therefore the action
+# written out as an `action.create` API request in YAML, with comments. It doubles as the
+# checklist for creating the same action by hand in the frontend. README.md in this folder walks
+# through both routes.
+#
+# Before sending it to the API, replace the two placeholders:
+#   REPLACE_MEDIATYPEID  -> id of the "Allclear push" media type   (mediatype.get, filter name)
+#   REPLACE_USRGRPID     -> id of the "On-call" user group          (usergroup.get, filter name)
+#
+# Escalation is Zabbix's job, not the app's. The app shows problems and lets people acknowledge
+# them; it never re-sends or escalates. Step 2 below runs on the Zabbix server ten minutes after
+# step 1 unless somebody has acknowledged the problem by then - even if every phone is off.
+#
+# Timeline:   t = 0       step 1  push to On-call
+#             t = 10 min  step 2  push to On-call again, skipped when already acknowledged
+#             recovery            "Resolved — <host>" to On-call
+#             update              acknowledge / message / severity change / close → On-call
+
+jsonrpc: '2.0'
+id: 1
+method: action.create
+params:
+  name: 'Allclear · notify on-call'
+  eventsource: 0            # 0 = trigger action
+  status: 0                 # 0 = enabled, 1 = disabled
+  # Default step duration in seconds. Any operation whose own esc_period is '0' uses this.
+  esc_period: '600'
+  # Pause the escalation while the problem is suppressed (host in maintenance, or a suppression
+  # made from the app or the frontend); Zabbix resumes it when the suppression ends.
+  pause_suppressed: 1
+  # Tell recipients when an escalation is cancelled (action disabled, trigger changed mid-way).
+  notify_if_canceled: 1
+
+  filter:
+    evaltype: 0             # 0 = and/or
+    conditions:
+      # Trigger severity is greater than or equals Warning. Adjust the value to taste:
+      #   0 Not classified · 1 Information · 2 Warning · 3 Average · 4 High · 5 Disaster
+      - conditiontype: 4    # trigger severity
+        operator: 5         # is greater than or equals
+        value: '2'
+
+  operations:
+    # Step 1 - immediately: push to everyone in "On-call" through "Allclear push".
+    # This step lasts 600 s. If the problem is still open when it ends, step 2 runs.
+    - operationtype: 0      # send message
+      esc_step_from: 1
+      esc_step_to: 1
+      esc_period: '600'     # 10 minutes until the next step
+      evaltype: 0
+      opmessage:
+        default_msg: 1      # 1 = use the media type's message template (subject/body from the YAML)
+        mediatypeid: 'REPLACE_MEDIATYPEID'
+      opmessage_grp:
+        - usrgrpid: 'REPLACE_USRGRPID'
+
+    # Step 2 - ten minutes later, only while nobody has acknowledged.
+    # Zabbix evaluates the operation condition when the step becomes due. An acknowledged problem
+    # SKIPS this operation (the escalation itself is not cancelled; further steps, if you add any,
+    # still run). Point opmessage_grp at another group (a manager rota, the backup team) to
+    # escalate to different people instead of repeating the page.
+    - operationtype: 0
+      esc_step_from: 2
+      esc_step_to: 2
+      esc_period: '0'       # '0' = the action default (600 s); irrelevant for the final step
+      evaltype: 0
+      opmessage:
+        default_msg: 1
+        mediatypeid: 'REPLACE_MEDIATYPEID'
+      opmessage_grp:
+        - usrgrpid: 'REPLACE_USRGRPID'
+      opconditions:
+        - conditiontype: 14 # event acknowledged
+          operator: 0       # equals
+          value: '0'        # 0 = not acknowledged, 1 = acknowledged
+
+  recovery_operations:
+    # "Resolved — <host>" to the same group via the same media type. The webhook sends
+    # status '0'; the relay forwards RESOLVED and the phone replaces the earlier alert.
+    # Alternative: operationtype 11 ("Notify all involved") sends the recovery to every user who
+    # received a problem message, whichever group they came from - prefer it when step 2 targets a
+    # different group than step 1.
+    - operationtype: 0
+      opmessage:
+        default_msg: 1
+        mediatypeid: 'REPLACE_MEDIATYPEID'
+      opmessage_grp:
+        - usrgrpid: 'REPLACE_USRGRPID'
+
+  update_operations:
+    # Acknowledge, message, severity change and close - from the app or the frontend - reach the
+    # group as status UPDATE. The relay never sends these as critical alerts. Remove this block if
+    # a busy team finds the acknowledgement traffic noisy. (operationtype 12 = "Notify all involved".)
+    - operationtype: 0
+      opmessage:
+        default_msg: 1
+        mediatypeid: 'REPLACE_MEDIATYPEID'
+      opmessage_grp:
+        - usrgrpid: 'REPLACE_USRGRPID'

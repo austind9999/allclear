@@ -1,0 +1,44 @@
+node_modules/
+dist/
+build/
+coverage/
+.turbo/
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.*
+!.env.example
+
+# Deployment-specific data never goes in the public repo.
+*.private.json
+*.private.*
+design/allclear-hosts.js
+docs/design/allclear-hosts.js
+design_handoff*/
+
+# Production relay env files. These hold ALLCLEAR_WEBHOOK_SECRET and are not
+# matched by the .env / .env.* rules above, which need a leading dot.
+caprover.env
+caprover-env.txt
+relay.env.production
+relay-deploy/
+
+# Secrets for the push relay (APNs key, Firebase service account)
+services/push-relay/keys/
+*.p8
+*.p12
+*service-account*.json
+*serviceAccount*.json
+
+# Capacitor native build outputs
+apps/mobile/dev-dist/
+apps/mobile/ios/App/Pods/
+apps/mobile/ios/App/build/
+apps/mobile/ios/App/App.xcworkspace/xcuserdata/
+apps/mobile/android/.gradle/
+apps/mobile/android/build/
+apps/mobile/android/app/build/
+apps/mobile/android/local.properties
+apps/mobile/android/.idea/

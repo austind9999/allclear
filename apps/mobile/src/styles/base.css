@@ -1,0 +1,499 @@
+@import './tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+/*
+ * iOS resolves `height: 100%` against a viewport that can be shorter than the
+ * screen - with Safari's toolbars showing, and in a home-screen app under the
+ * status bar and home indicator. The app then stops short and leaves a band of
+ * background below the tab bar. The dynamic viewport unit tracks what is
+ * actually visible, so the tab bar sits on the real bottom edge; it pads itself
+ * with safe-area-inset-bottom to clear the home indicator.
+ */
+@supports (height: 100dvh) {
+  html,
+  body,
+  #root {
+    height: 100dvh;
+  }
+}
+
+html {
+  background: var(--color-bg);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.55;
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: none;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-heading);
+  font-weight: var(--font-heading-weight);
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--color-accent);
+  text-underline-offset: 3px;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+textarea,
+input {
+  font: inherit;
+}
+
+svg {
+  display: block;
+}
+
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+
+/* ────────────────────────── layout ────────────────────────── */
+
+/*
+ * Pinned to the viewport rather than sized by the height chain. On iOS a
+ * home-screen app with a translucent status bar can resolve `height: 100%` to
+ * less than the screen, which left a band of background below the tab bar;
+ * `position: fixed; inset: 0` always fills exactly what is on screen. Nothing
+ * is lost by it - the page itself never scrolls, only `.screen` does.
+ */
+.app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--color-bg);
+}
+
+/* Every screen scrolls independently; content starts below the status bar and
+   leaves room for the tab bar. */
+.screen {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: var(--screen-top) var(--gutter) var(--tabbar-space);
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.screen::-webkit-scrollbar {
+  display: none;
+}
+.screen > * {
+  flex-shrink: 0;
+}
+.screen--detail {
+  padding-top: var(--detail-top);
+  gap: 20px;
+}
+.screen--auth {
+  padding: var(--screen-top) 28px calc(var(--safe-bottom) + 48px);
+  justify-content: space-between;
+  gap: 28px;
+}
+.screen--no-tabs {
+  padding-bottom: calc(var(--safe-bottom) + 24px);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+}
+.stack-2 {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.stack-6 {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.stack-8 {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.stack-10 {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stack-12 {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.row-baseline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.ellipsis {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ────────────────────────── type ────────────────────────── */
+
+.kicker {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-neutral-500);
+}
+.meta {
+  font-size: 12px;
+  color: var(--color-neutral-500);
+}
+.micro {
+  font-size: 11.5px;
+  color: var(--color-neutral-500);
+}
+.muted {
+  color: var(--color-neutral-500);
+}
+.muted-4 {
+  color: var(--color-neutral-400);
+}
+.muted-6 {
+  color: var(--color-neutral-600);
+}
+.headline {
+  font-family: var(--font-heading);
+  font-weight: 500;
+  font-size: 32px;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+.screen-title {
+  font-family: var(--font-heading);
+  font-weight: 500;
+  font-size: 24px;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+.detail-title {
+  font-family: var(--font-heading);
+  font-weight: 500;
+  font-size: 28px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.problem-title {
+  font-family: var(--font-heading);
+  font-weight: 500;
+  font-size: 26px;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+.heading {
+  font-family: var(--font-heading);
+  font-weight: 500;
+}
+
+/* ────────────────────────── surfaces & rules ────────────────────────── */
+
+.surface {
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+}
+.surface-lg {
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+}
+.card {
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.card-14 {
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* A list row with the faded rule painted along its bottom edge. */
+.rule-bottom {
+  background: var(--rule) no-repeat bottom / 100% 1px;
+}
+.hr {
+  height: 1px;
+  border: 0;
+  margin: 0;
+  background: var(--rule);
+}
+
+/* Tappable list row */
+.tap-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  width: 100%;
+  text-align: left;
+  padding: 0;
+  border: 0;
+  background: var(--rule) no-repeat bottom / 100% 1px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: inherit;
+}
+.tap-row:active {
+  background-color: color-mix(in srgb, var(--color-text) 6%, transparent);
+}
+@media (hover: hover) {
+  .tap-row:hover {
+    background-color: color-mix(in srgb, var(--color-text) 4%, transparent);
+  }
+}
+
+/* ────────────────────────── controls (Nocturne) ────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  text-decoration: none;
+  font-family: var(--font-heading);
+  font-weight: var(--font-heading-weight);
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--color-text);
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  min-height: var(--tap);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn-primary {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+.btn-primary:active {
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+.btn-secondary {
+  border-color: var(--color-divider);
+}
+.btn-secondary:active {
+  background: color-mix(in srgb, var(--color-text) 14%, transparent);
+}
+.btn-ghost {
+  color: var(--color-accent);
+  padding-inline: 6px;
+}
+.btn-ghost:active {
+  background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+.btn-block {
+  width: 100%;
+}
+.btn-lg {
+  min-height: 48px;
+  font-size: 15px;
+}
+.btn-sm {
+  min-height: 40px;
+  font-size: 13px;
+}
+@media (hover: hover) {
+  .btn-primary:hover {
+    background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  }
+  .btn-secondary:hover {
+    background: color-mix(in srgb, var(--color-text) 7%, transparent);
+  }
+  .btn-ghost:hover {
+    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  }
+}
+
+/* Unstyled button for text links / icon buttons */
+.btn-plain {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.field > label {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 5px;
+  color: color-mix(in srgb, var(--color-text) 70%, transparent);
+}
+.input {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--color-text);
+  caret-color: var(--color-accent);
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.input::placeholder {
+  color: var(--color-neutral-600);
+}
+.input:focus-visible {
+  border-color: var(--color-accent);
+  outline-offset: 0;
+}
+.input-lg {
+  min-height: 46px;
+  font-size: 15px;
+}
+textarea.input {
+  min-height: 96px;
+  resize: none;
+  line-height: 1.45;
+}
+
+.seg {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
+  align-self: flex-start;
+}
+.seg-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  min-height: var(--tap);
+  font-size: 13px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  color: inherit;
+}
+.seg-opt + .seg-opt {
+  border-left: 1px solid var(--color-divider);
+}
+.seg-opt[aria-pressed='true'] {
+  color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  padding: 3px 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.tag-accent {
+  background: var(--color-accent-800);
+  color: var(--color-accent-100);
+}
+.tag-neutral {
+  background: var(--color-neutral-800);
+  color: var(--color-neutral-100);
+}
+.tag-outline {
+  border: 1px solid var(--color-accent);
+  color: var(--color-accent);
+}
+
+/* ────────────────────────── motion ────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

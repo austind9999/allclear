@@ -1,0 +1,1538 @@
+{
+  "$comment": "Invented sample data for demo mode and tests. Shape: Zabbix host.get output (7.x keys: hostgroups). Addresses are in 172.16.0.0/12 and belong to no real network. See README.md in this folder.",
+  "hosts": [
+    {
+      "hostid": "10001",
+      "host": "kxyz-tx-01",
+      "name": "KXYZ main transmitter",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "11",
+          "name": "KXYZ Transmitter Site"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10101",
+          "name": "Nautel NV by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "1",
+          "hostid": "10001",
+          "ip": "172.16.10.11",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10002",
+      "host": "kxyz-tx-02",
+      "name": "KXYZ backup transmitter",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "11",
+          "name": "KXYZ Transmitter Site"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10101",
+          "name": "Nautel NV by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "2",
+          "hostid": "10002",
+          "ip": "172.16.10.12",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10003",
+      "host": "kxyz-exciter-01",
+      "name": "KXYZ exciter",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "11",
+          "name": "KXYZ Transmitter Site"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10102",
+          "name": "GatesAir Exciter SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "3",
+          "hostid": "10003",
+          "ip": "172.16.10.13",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10004",
+      "host": "kxyz-mod-monitor",
+      "name": "KXYZ modulation monitor",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "11",
+          "name": "KXYZ Transmitter Site"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10103",
+          "name": "Inovonics 551 by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "4",
+          "hostid": "10004",
+          "ip": "172.16.10.14",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10005",
+      "host": "kxyz-stl-rx",
+      "name": "KXYZ STL receiver",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "11",
+          "name": "KXYZ Transmitter Site"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10104",
+          "name": "Cambium PMP 450 by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "5",
+          "hostid": "10005",
+          "ip": "172.16.10.15",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10006",
+      "host": "kxyz-site-rtr",
+      "name": "KXYZ site router",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "11",
+          "name": "KXYZ Transmitter Site"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10105",
+          "name": "PFSense by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "6",
+          "hostid": "10006",
+          "ip": "172.16.10.1",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10007",
+      "host": "ups-kxyz-tx",
+      "name": "KXYZ site UPS",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "11",
+          "name": "KXYZ Transmitter Site"
+        },
+        {
+          "groupid": "21",
+          "name": "UPS"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10106",
+          "name": "APC UPS by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "7",
+          "hostid": "10007",
+          "ip": "172.16.10.20",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10008",
+      "host": "kxyz-site-cam",
+      "name": "KXYZ site camera",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "11",
+          "name": "KXYZ Transmitter Site"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10115",
+          "name": "ICMP Ping"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "8",
+          "hostid": "10008",
+          "ip": "172.16.10.30",
+          "dns": "",
+          "type": "1",
+          "main": "1",
+          "useip": "1",
+          "port": "10050"
+        }
+      ]
+    },
+    {
+      "hostid": "10009",
+      "host": "kxyz-stl-tx",
+      "name": "KXYZ STL uplink",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "10",
+          "name": "KXYZ"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10104",
+          "name": "Cambium PMP 450 by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "9",
+          "hostid": "10009",
+          "ip": "172.16.0.15",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10010",
+      "host": "kxyz-audio-node-1",
+      "name": "KXYZ studio audio node 1",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "10",
+          "name": "KXYZ"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10115",
+          "name": "ICMP Ping"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "10",
+          "hostid": "10010",
+          "ip": "172.16.0.41",
+          "dns": "",
+          "type": "1",
+          "main": "1",
+          "useip": "1",
+          "port": "10050"
+        }
+      ]
+    },
+    {
+      "hostid": "10011",
+      "host": "kxyz-tx-legacy",
+      "name": "KXYZ retired transmitter",
+      "status": "1",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "11",
+          "name": "KXYZ Transmitter Site"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10101",
+          "name": "Nautel NV by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "11",
+          "hostid": "10011",
+          "ip": "172.16.10.19",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10012",
+      "host": "kqrs-tx-01",
+      "name": "KQRS main transmitter",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "12",
+          "name": "KQRS"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10101",
+          "name": "Nautel NV by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "12",
+          "hostid": "10012",
+          "ip": "172.16.11.11",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10013",
+      "host": "kqrs-exciter-01",
+      "name": "KQRS exciter",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "12",
+          "name": "KQRS"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10102",
+          "name": "GatesAir Exciter SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "13",
+          "hostid": "10013",
+          "ip": "172.16.11.13",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10014",
+      "host": "kqrs-mod-monitor",
+      "name": "KQRS modulation monitor",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "12",
+          "name": "KQRS"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10103",
+          "name": "Inovonics 551 by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "14",
+          "hostid": "10014",
+          "ip": "172.16.11.14",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10015",
+      "host": "kqrs-stl-rx",
+      "name": "KQRS STL receiver",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "12",
+          "name": "KQRS"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10104",
+          "name": "Cambium PMP 450 by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "15",
+          "hostid": "10015",
+          "ip": "172.16.11.15",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10016",
+      "host": "kqrs-site-rtr",
+      "name": "KQRS site router",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "12",
+          "name": "KQRS"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10105",
+          "name": "PFSense by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "16",
+          "hostid": "10016",
+          "ip": "172.16.11.1",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10017",
+      "host": "ups-kqrs-tx",
+      "name": "KQRS site UPS",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "12",
+          "name": "KQRS"
+        },
+        {
+          "groupid": "21",
+          "name": "UPS"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10106",
+          "name": "APC UPS by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "17",
+          "hostid": "10017",
+          "ip": "172.16.11.20",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10018",
+      "host": "stream-icecast-01",
+      "name": "Icecast origin 1",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "13",
+          "name": "Streaming"
+        },
+        {
+          "groupid": "18",
+          "name": "Linux servers"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10113",
+          "name": "Icecast by HTTP"
+        },
+        {
+          "templateid": "10109",
+          "name": "Linux by Zabbix agent"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "18",
+          "hostid": "10018",
+          "ip": "172.16.30.11",
+          "dns": "",
+          "type": "1",
+          "main": "1",
+          "useip": "1",
+          "port": "10050"
+        }
+      ]
+    },
+    {
+      "hostid": "10019",
+      "host": "stream-icecast-02",
+      "name": "Icecast origin 2",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "13",
+          "name": "Streaming"
+        },
+        {
+          "groupid": "18",
+          "name": "Linux servers"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10113",
+          "name": "Icecast by HTTP"
+        },
+        {
+          "templateid": "10109",
+          "name": "Linux by Zabbix agent"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "19",
+          "hostid": "10019",
+          "ip": "172.16.30.12",
+          "dns": "",
+          "type": "1",
+          "main": "1",
+          "useip": "1",
+          "port": "10050"
+        }
+      ]
+    },
+    {
+      "hostid": "10020",
+      "host": "stream-encoder-01",
+      "name": "Stream encoder A",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "13",
+          "name": "Streaming"
+        },
+        {
+          "groupid": "19",
+          "name": "Windows Server"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10110",
+          "name": "Windows by Zabbix agent"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "20",
+          "hostid": "10020",
+          "ip": "172.16.30.21",
+          "dns": "",
+          "type": "1",
+          "main": "1",
+          "useip": "1",
+          "port": "10050"
+        }
+      ]
+    },
+    {
+      "hostid": "10021",
+      "host": "stream-web-cert",
+      "name": "Streaming site certificate",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "13",
+          "name": "Streaming"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10114",
+          "name": "Website certificate by Zabbix agent 2"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "21",
+          "hostid": "10021",
+          "ip": "",
+          "dns": "stream.example.org",
+          "type": "1",
+          "main": "1",
+          "useip": "0",
+          "port": "10050"
+        }
+      ]
+    },
+    {
+      "hostid": "10022",
+      "host": "core-sw-01",
+      "name": "Core switch 1",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "14",
+          "name": "Network"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10107",
+          "name": "Cisco IOS by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "22",
+          "hostid": "10022",
+          "ip": "172.16.0.2",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10023",
+      "host": "core-sw-02",
+      "name": "Core switch 2",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "14",
+          "name": "Network"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10107",
+          "name": "Cisco IOS by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "23",
+          "hostid": "10023",
+          "ip": "172.16.0.3",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10024",
+      "host": "studio-sw-a",
+      "name": "Studio A switch",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "14",
+          "name": "Network"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10107",
+          "name": "Cisco IOS by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "24",
+          "hostid": "10024",
+          "ip": "172.16.0.4",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10025",
+      "host": "edge-rtr-01",
+      "name": "Edge router",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "15",
+          "name": "Network Equipment"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10107",
+          "name": "Cisco IOS by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "25",
+          "hostid": "10025",
+          "ip": "172.16.0.254",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10026",
+      "host": "wifi-ctrl-01",
+      "name": "Wireless controller",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "15",
+          "name": "Network Equipment"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10108",
+          "name": "UniFi by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "26",
+          "hostid": "10026",
+          "ip": "172.16.0.5",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10027",
+      "host": "ptp-link-01",
+      "name": "Point-to-point link",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "15",
+          "name": "Network Equipment"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10104",
+          "name": "Cambium PMP 450 by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "27",
+          "hostid": "10027",
+          "ip": "172.16.0.16",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10028",
+      "host": "fw-hq-01",
+      "name": "HQ firewall",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "16",
+          "name": "Firewalls"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10105",
+          "name": "PFSense by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "28",
+          "hostid": "10028",
+          "ip": "172.16.0.1",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10029",
+      "host": "fw-hq-02",
+      "name": "HQ firewall (secondary)",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "16",
+          "name": "Firewalls"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10105",
+          "name": "PFSense by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "29",
+          "hostid": "10029",
+          "ip": "172.16.0.6",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10030",
+      "host": "vm-zabbix-01",
+      "name": "Zabbix server",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "17",
+          "name": "Virtual machines"
+        },
+        {
+          "groupid": "18",
+          "name": "Linux servers"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10109",
+          "name": "Linux by Zabbix agent"
+        },
+        {
+          "templateid": "10117",
+          "name": "Zabbix server health"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "30",
+          "hostid": "10030",
+          "ip": "172.16.20.10",
+          "dns": "",
+          "type": "1",
+          "main": "1",
+          "useip": "1",
+          "port": "10050"
+        }
+      ]
+    },
+    {
+      "hostid": "10031",
+      "host": "vm-web-01",
+      "name": "Public website",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "17",
+          "name": "Virtual machines"
+        },
+        {
+          "groupid": "18",
+          "name": "Linux servers"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10109",
+          "name": "Linux by Zabbix agent"
+        },
+        {
+          "templateid": "10114",
+          "name": "Website certificate by Zabbix agent 2"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "31",
+          "hostid": "10031",
+          "ip": "172.16.20.11",
+          "dns": "",
+          "type": "1",
+          "main": "1",
+          "useip": "1",
+          "port": "10050"
+        }
+      ]
+    },
+    {
+      "hostid": "10032",
+      "host": "vm-db-01",
+      "name": "Database server",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "17",
+          "name": "Virtual machines"
+        },
+        {
+          "groupid": "18",
+          "name": "Linux servers"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10109",
+          "name": "Linux by Zabbix agent"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "32",
+          "hostid": "10032",
+          "ip": "172.16.20.12",
+          "dns": "",
+          "type": "1",
+          "main": "1",
+          "useip": "1",
+          "port": "10050"
+        }
+      ]
+    },
+    {
+      "hostid": "10033",
+      "host": "esx-01",
+      "name": "Hypervisor 1",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "17",
+          "name": "Virtual machines"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10111",
+          "name": "VMware Hypervisor"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "33",
+          "hostid": "10033",
+          "ip": "172.16.20.2",
+          "dns": "",
+          "type": "1",
+          "main": "1",
+          "useip": "1",
+          "port": "10050"
+        }
+      ]
+    },
+    {
+      "hostid": "10034",
+      "host": "automation-01",
+      "name": "Radio automation server",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "18",
+          "name": "Linux servers"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10109",
+          "name": "Linux by Zabbix agent"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "34",
+          "hostid": "10034",
+          "ip": "172.16.20.31",
+          "dns": "",
+          "type": "1",
+          "main": "1",
+          "useip": "1",
+          "port": "10050"
+        }
+      ]
+    },
+    {
+      "hostid": "10035",
+      "host": "ntp-01",
+      "name": "NTP server",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "18",
+          "name": "Linux servers"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10109",
+          "name": "Linux by Zabbix agent"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "35",
+          "hostid": "10035",
+          "ip": "172.16.20.32",
+          "dns": "",
+          "type": "1",
+          "main": "1",
+          "useip": "1",
+          "port": "10050"
+        }
+      ]
+    },
+    {
+      "hostid": "10036",
+      "host": "win-dc-01",
+      "name": "Domain controller",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "19",
+          "name": "Windows Server"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10110",
+          "name": "Windows by Zabbix agent"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "36",
+          "hostid": "10036",
+          "ip": "172.16.20.41",
+          "dns": "",
+          "type": "1",
+          "main": "1",
+          "useip": "1",
+          "port": "10050"
+        }
+      ]
+    },
+    {
+      "hostid": "10037",
+      "host": "win-file-01",
+      "name": "File server",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "19",
+          "name": "Windows Server"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10110",
+          "name": "Windows by Zabbix agent"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "37",
+          "hostid": "10037",
+          "ip": "172.16.20.42",
+          "dns": "",
+          "type": "1",
+          "main": "1",
+          "useip": "1",
+          "port": "10050"
+        }
+      ]
+    },
+    {
+      "hostid": "10038",
+      "host": "nas-studio-01",
+      "name": "Studio NAS",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "20",
+          "name": "Storage"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10112",
+          "name": "Synology DiskStation by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "38",
+          "hostid": "10038",
+          "ip": "172.16.20.51",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10039",
+      "host": "nas-backup-01",
+      "name": "Backup NAS",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "20",
+          "name": "Storage"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10112",
+          "name": "Synology DiskStation by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "39",
+          "hostid": "10039",
+          "ip": "172.16.20.52",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10040",
+      "host": "ups-studio-a",
+      "name": "Studio A UPS",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "21",
+          "name": "UPS"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10106",
+          "name": "APC UPS by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "40",
+          "hostid": "10040",
+          "ip": "172.16.0.61",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10041",
+      "host": "ups-server-room",
+      "name": "Server room UPS",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "21",
+          "name": "UPS"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10106",
+          "name": "APC UPS by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "41",
+          "hostid": "10041",
+          "ip": "172.16.20.61",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10042",
+      "host": "printer-lobby",
+      "name": "Lobby printer",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "22",
+          "name": "Office devices"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10116",
+          "name": "Generic printer by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "42",
+          "hostid": "10042",
+          "ip": "172.16.40.11",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10043",
+      "host": "printer-newsroom",
+      "name": "Newsroom printer",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "22",
+          "name": "Office devices"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10116",
+          "name": "Generic printer by SNMP"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "43",
+          "hostid": "10043",
+          "ip": "172.16.40.12",
+          "dns": "",
+          "type": "2",
+          "main": "1",
+          "useip": "1",
+          "port": "161"
+        }
+      ]
+    },
+    {
+      "hostid": "10044",
+      "host": "lobby-display",
+      "name": "Lobby dashboard display",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "22",
+          "name": "Office devices"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10115",
+          "name": "ICMP Ping"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "44",
+          "hostid": "10044",
+          "ip": "172.16.40.21",
+          "dns": "",
+          "type": "1",
+          "main": "1",
+          "useip": "1",
+          "port": "10050"
+        }
+      ]
+    },
+    {
+      "hostid": "10045",
+      "host": "door-controller",
+      "name": "Door access controller",
+      "status": "0",
+      "maintenance_status": "0",
+      "maintenanceid": "0",
+      "maintenance_from": "0",
+      "hostgroups": [
+        {
+          "groupid": "22",
+          "name": "Office devices"
+        }
+      ],
+      "parentTemplates": [
+        {
+          "templateid": "10115",
+          "name": "ICMP Ping"
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceid": "45",
+          "hostid": "10045",
+          "ip": "172.16.40.31",
+          "dns": "",
+          "type": "1",
+          "main": "1",
+          "useip": "1",
+          "port": "10050"
+        }
+      ]
+    }
+  ]
+}

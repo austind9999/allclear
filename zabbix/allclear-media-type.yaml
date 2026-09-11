@@ -1,0 +1,195 @@
+# Allclear push - Zabbix webhook media type (export format 6.0; imports on 6.0 LTS and newer).
+#
+# Import: Administration → Media types → Import (6.x) or Alerts → Media types → Import (7.x).
+# Set the global macros {$ALLCLEAR.RELAY_URL}, {$ALLCLEAR.SECRET} and {$ZABBIX.URL}, then give
+# each user a media of this type with "Send to" = their Zabbix username. Full steps: README.md
+# in this folder. The relay this talks to lives in services/push-relay.
+zabbix_export:
+  version: '6.0'
+  date: '2026-09-05T00:00:00Z'
+  media_types:
+    -
+      name: 'Allclear push'
+      type: WEBHOOK
+      parameters:
+        -
+          name: eventid
+          value: '{EVENT.ID}'
+        -
+          name: hostname
+          value: '{HOST.NAME}'
+        -
+          name: message
+          value: '{ALERT.MESSAGE}'
+        -
+          name: recipient
+          value: '{ALERT.SENDTO}'
+        -
+          name: relay_url
+          value: '{$ALLCLEAR.RELAY_URL}'
+        -
+          name: secret
+          value: '{$ALLCLEAR.SECRET}'
+        -
+          name: server
+          value: '{$ZABBIX.URL}'
+        -
+          name: severity
+          value: '{EVENT.NSEVERITY}'
+        -
+          name: status
+          value: '{EVENT.VALUE}'
+        -
+          name: subject
+          value: '{ALERT.SUBJECT}'
+        -
+          name: update_status
+          value: '{EVENT.UPDATE.STATUS}'
+      script: |
+        // Allclear push - POSTs one Zabbix alert to the Allclear relay, which forwards it to
+        // the phones the recipient registered from the app. ES5 only (Zabbix runs Duktape).
+        //
+        // Body sent to <relay_url>/notify (header x-allclear-secret carries the secret):
+        //   { eventid, hostname, severity, subject, message, status, recipient, server? }
+        // status is {EVENT.VALUE} ('1' problem, '0' recovery) or 'UPDATE' when
+        // {EVENT.UPDATE.STATUS} is '1'. Anything but HTTP 2xx throws, so Zabbix marks the
+        // alert as failed and retries per the media type's "Attempts" setting.
+        var Allclear = {
+            NOTIFY_PATH: '/notify',
+            LIMITS: { eventid: 64, hostname: 512, subject: 1024, message: 4096, recipient: 256, server: 2048 },
+            params: {},
+
+            setParams: function (params) {
+                if (typeof params !== 'object' || params === null) {
+                    throw 'webhook parameters are missing.';
+                }
+                var required = ['relay_url', 'secret', 'eventid', 'severity', 'status', 'recipient'];
+                for (var i = 0; i < required.length; i++) {
+                    var name = required[i];
+                    if (typeof params[name] !== 'string' || params[name].trim() === '') {
+                        throw 'parameter "' + name + '" is required.';
+                    }
+                }
+                if (Allclear.isUnresolved(params.relay_url)) {
+                    throw 'relay_url is "' + params.relay_url + '" - define the global macro ' +
+                        '{$ALLCLEAR.RELAY_URL} (Administration > General > Macros) as https://<relay host>.';
+                }
+                if (Allclear.isUnresolved(params.secret)) {
+                    throw 'secret is still a macro - define the global macro {$ALLCLEAR.SECRET} ' +
+                        'with the same value as the relay\'s ALLCLEAR_WEBHOOK_SECRET.';
+                }
+                if (!/^https?:\/\/[^\s]+$/i.test(params.relay_url.trim())) {
+                    throw 'relay_url must be an absolute http(s) URL, got "' + params.relay_url + '".';
+                }
+                Allclear.params = params;
+            },
+
+            // True for a user macro Zabbix left unresolved, e.g. "{$ALLCLEAR.SECRET}", or an
+            // event tag macro with no such tag ("*UNKNOWN*").
+            isUnresolved: function (value) {
+                return typeof value !== 'string' || value.indexOf('{$') === 0 || value === '*UNKNOWN*';
+            },
+
+            // Accepts "https://push.example.com", ".../", or ".../notify"; always returns ".../notify".
+            endpoint: function () {
+                var base = Allclear.params.relay_url.trim().replace(/\/+$/, '');
+                if (base.slice(-Allclear.NOTIFY_PATH.length) === Allclear.NOTIFY_PATH) {
+                    return base;
+                }
+                return base + Allclear.NOTIFY_PATH;
+            },
+
+            status: function () {
+                if (typeof Allclear.params.update_status === 'string' && Allclear.params.update_status.trim() === '1') {
+                    return 'UPDATE';
+                }
+                return Allclear.params.status.trim();
+            },
+
+            clip: function (value, max) {
+                if (typeof value !== 'string' || Allclear.isUnresolved(value)) {
+                    return '';
+                }
+                return value.length > max ? value.slice(0, max) : value;
+            },
+
+            body: function () {
+                var p = Allclear.params;
+                var L = Allclear.LIMITS;
+                var body = {
+                    eventid: Allclear.clip(p.eventid.trim(), L.eventid),
+                    hostname: Allclear.clip(p.hostname, L.hostname),
+                    severity: p.severity.trim(),
+                    subject: Allclear.clip(p.subject, L.subject),
+                    message: Allclear.clip(p.message, L.message),
+                    status: Allclear.status(),
+                    recipient: Allclear.clip(p.recipient.trim(), L.recipient)
+                };
+                var server = Allclear.clip(typeof p.server === 'string' ? p.server.trim() : '', L.server);
+                if (server !== '') {
+                    body.server = server;
+                }
+                return body;
+            },
+
+            send: function () {
+                var request = new HttpRequest();
+                var url = Allclear.endpoint();
+                var body = Allclear.body();
+
+                request.addHeader('Content-Type: application/json');
+                request.addHeader('Accept: application/json');
+                request.addHeader('x-allclear-secret: ' + Allclear.params.secret);
+
+                Zabbix.log(4, '[ Allclear push ] POST ' + url + ' eventid=' + body.eventid +
+                    ' status=' + body.status + ' severity=' + body.severity + ' recipient=' + body.recipient);
+                var response = request.post(url, JSON.stringify(body));
+                var code = request.getStatus();
+                Zabbix.log(4, '[ Allclear push ] relay answered HTTP ' + code + ': ' + response);
+
+                if (code < 200 || code >= 300) {
+                    throw 'relay answered HTTP ' + code + (response ? ' ' + response : '') + ' (' + url + ').';
+                }
+                return response || 'OK';
+            }
+        };
+
+        try {
+            Allclear.setParams(JSON.parse(value));
+            return Allclear.send();
+        }
+        catch (error) {
+            Zabbix.log(3, '[ Allclear push ] ' + error);
+            throw 'Allclear push failed: ' + error;
+        }
+      timeout: 15s
+      description: |
+        Allclear push - sends problem, update and recovery events to the Allclear push relay
+        (services/push-relay), which forwards them to the phones each recipient registered from
+        the Allclear app. The relay has no accounts; it matches on the Zabbix username.
+
+        Setup (full steps in zabbix/README.md of the Allclear repository):
+        1. Global macros (Administration > General > Macros):
+           {$ALLCLEAR.RELAY_URL} = https://push.example.com  (relay base URL, no trailing slash)
+           {$ALLCLEAR.SECRET}    = the relay's ALLCLEAR_WEBHOOK_SECRET  (type: Secret text)
+           {$ZABBIX.URL}         = https://zabbix.example.com  (what users type on the sign-in screen)
+        2. Each user: Media > Add > type "Allclear push", Send to = the user's Zabbix username.
+        3. Use zabbix/allclear-action.example.yaml or add this media type to an existing action.
+        Use "Test" here to check the relay: a recipient with no registered phone still succeeds
+        with {"sent":0,"failed":0}; HTTP 401 means {$ALLCLEAR.SECRET} does not match the relay.
+      message_templates:
+        -
+          event_source: TRIGGERS
+          operation_mode: PROBLEM
+          subject: '{EVENT.SEVERITY} — {HOST.NAME}'
+          message: '{EVENT.NAME}'
+        -
+          event_source: TRIGGERS
+          operation_mode: RECOVERY
+          subject: 'Resolved — {HOST.NAME}'
+          message: '{EVENT.NAME}'
+        -
+          event_source: TRIGGERS
+          operation_mode: UPDATE
+          subject: '{EVENT.SEVERITY} — {HOST.NAME}'
+          message: '{EVENT.NAME}'

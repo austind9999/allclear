@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck, lint, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # The pnpm version (9.x) comes from the "packageManager" field in package.json.
+      # Do not also pass `version:` here - pnpm/action-setup v4 refuses conflicting sources.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      # Node-only and fast, so it runs before the install: a documentation-only
+      # pull request that pastes a real host name fails here in seconds.
+      - name: No organisation-specific data
+        run: node scripts/check-no-private-data.mjs
+
+      - run: pnpm install --frozen-lockfile
+
+      # The root scripts call tsc / eslint / vitest / vite directly (no nested pnpm),
+      # so each step below is one process and fails fast.
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Lint
+        run: pnpm lint
+      # Formatting is checked, never applied, in CI. `pnpm format` fixes it locally.
+      # zabbix/*.yaml is in .prettierignore - see the note in that file.
+      - name: Format
+        run: pnpm format:check
+      - name: Test
+        run: pnpm test
+      - name: Build
+        run: pnpm build
+
+  relay-image:
+    name: Build push-relay Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # Builds the image only; nothing is pushed. The Dockerfile lives next to the
+      # relay so the same command works locally: docker build services/push-relay
+      - name: Build image (not pushed)
+        run: |
+          if [ ! -f services/push-relay/Dockerfile ]; then
+            echo "::warning::services/push-relay/Dockerfile not found - skipping the image build"
+            exit 0
+          fi
+          docker build --pull --tag allclear-push-relay:ci services/push-relay
+          docker image inspect allclear-push-relay:ci --format 'built {{.Id}} ({{.Size}} bytes)'

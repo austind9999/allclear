@@ -1,0 +1,51 @@
+{
+  "$schema": "https://allclear.dev/schemas/boards-v1.json",
+  "version": 1,
+  "boards": [
+    {
+      "id": "kxyz",
+      "name": "KXYZ",
+      "groups": ["KXYZ", "KXYZ Transmitter Site"],
+      "kinds": [],
+      "pattern": "kxyz",
+      "air": true
+    },
+    {
+      "id": "kqrs",
+      "name": "KQRS",
+      "groups": ["KQRS"],
+      "kinds": [],
+      "pattern": "kqrs",
+      "air": true
+    },
+    {
+      "id": "streaming",
+      "name": "Streaming",
+      "groups": ["Streaming"],
+      "kinds": [],
+      "air": true
+    },
+    {
+      "id": "network",
+      "name": "Network",
+      "groups": ["Network", "Network Equipment", "Firewalls"],
+      "kinds": ["Routers & WAN", "Switches"],
+      "air": false
+    },
+    {
+      "id": "servers",
+      "name": "Servers & storage",
+      "groups": ["Virtual machines", "Linux servers", "Windows Server", "Storage"],
+      "kinds": ["Servers & applications", "Storage"],
+      "air": false
+    },
+    {
+      "id": "power",
+      "name": "Power & environment",
+      "groups": ["UPS"],
+      "kinds": ["Power & environment"],
+      "air": false
+    }
+  ],
+  "notes": "A host belongs to the FIRST board matching by host group or kind. `pattern` (case-insensitive regex on the host name) only claims hosts that no board matched by group or kind. Hosts matching nothing appear under an automatic 'Unassigned hosts' board. `air: true` boards render as tiles in the On-air strip; others form the Infrastructure list."
+}

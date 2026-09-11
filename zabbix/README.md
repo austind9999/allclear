@@ -1,0 +1,187 @@
+# Zabbix configuration for Allclear push
+
+Everything Zabbix needs to page Allclear users lives in this folder:
+
+| File                           | What it is                                                                                                                               |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `allclear-media-type.yaml`     | Importable **webhook media type** `Allclear push` (export format 6.0; imports on 6.0 LTS and every later release)                        |
+| `allclear-action.example.yaml` | Example **trigger action** `Allclear · notify on-call` with a 10-minute unacknowledged escalation, as an `action.create` request in YAML |
+
+The relay the media type posts to is documented in [`../services/push-relay/README.md`](../services/push-relay/README.md).
+Every name below is invented (`zabbix.example.com`, `push.example.com`, `ada.dawson`); substitute your own.
+
+**How routing works, in one paragraph.** A Zabbix action sends a message to users or user
+groups. For each user, Zabbix runs the webhook once per media of type `Allclear push` that the
+user has, with `{ALERT.SENDTO}` set to the media's _Send to_ field. The relay looks up devices
+registered for that exact Zabbix **username** on the Zabbix server named by `{$ZABBIX.URL}` and
+pushes to each of them. Who gets paged, when, and how often is therefore decided entirely in
+Zabbix; the app only registers phones and lets people acknowledge. Users without a registered
+phone are skipped and the alert still counts as delivered (`{"sent":0,"failed":0}`).
+
+## 1. Prerequisites
+
+- The relay is running and reachable **from the Zabbix server host** over HTTPS (the webhook runs
+  on `zabbix_server`, not on the frontend or a proxy). `curl https://push.example.com/healthz`
+  from that host must return `{"ok":true,...}`.
+- You know the relay's `ALLCLEAR_WEBHOOK_SECRET`.
+- The users who should be paged have signed in to the Allclear app at least once (that is when a
+  phone registers with the relay).
+
+## 2. Global macros
+
+_Administration → General → Macros_ (6.x) or _Administration → Macros_ (7.x). Add:
+
+| Macro                   | Value                                 | Notes                                                                                                                                                                                                                                               |
+| ----------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{$ALLCLEAR.RELAY_URL}` | `https://push.example.com`            | Base URL of the relay, no trailing slash. The script appends `/notify` (a value that already ends in `/notify` is accepted too).                                                                                                                    |
+| `{$ALLCLEAR.SECRET}`    | the relay's `ALLCLEAR_WEBHOOK_SECRET` | Set the type to **Secret text**. Same characters, no surrounding whitespace.                                                                                                                                                                        |
+| `{$ZABBIX.URL}`         | `https://zabbix.example.com`          | The URL users type on the app's sign-in screen. Only the origin (scheme, host, port) is compared, so `https://zabbix.example.com/zabbix` matches as well. Zabbix's own media types (Slack, Teams, ...) use the same macro, so it may already exist. |
+
+`{$ZABBIX.URL}` is what lets one relay serve several Zabbix servers: the same username on two
+servers is two different people to the relay. Leave it out only if you run a single server and
+never will run two.
+
+## 3. Import the media type
+
+1. _Administration → Media types_ (6.x) or _Alerts → Media types_ (7.x) → **Import** (top right).
+2. Choose `allclear-media-type.yaml`, tick _Create new_ and _Update existing_ under _Media types_,
+   click **Import**.
+3. Open **Allclear push**. Nothing needs editing: `relay_url`, `secret` and `server` reference the
+   macros above, the rest are event macros. Leave `Attempts`/`Attempt interval` at their defaults
+   (3 / 10s) so a relay restart does not lose a page; the relay de-duplicates retries.
+
+The same import works through the API if you prefer (`configuration.import`, `format: "yaml"`,
+`rules: { mediaTypes: { createMissing: true, updateExisting: true } }`, `source:` the file contents).
+
+### Verify with Test
+
+On the media types list click **Test** in the Allclear push row. Fill the parameters with real
+sample values - any `{...}` left in a field is sent literally and the relay rejects it with a clear
+message:
+
+| Parameter                         | Test value                                                                           |
+| --------------------------------- | ------------------------------------------------------------------------------------ |
+| `relay_url` / `secret` / `server` | Leave as they are if the dialog resolved the macros; otherwise paste the real values |
+| `eventid`                         | `90001` (any digits; change it for a second test - see de-duplication below)         |
+| `hostname`                        | `KXYZ transmitter`                                                                   |
+| `severity`                        | `4`                                                                                  |
+| `subject`                         | `High — KXYZ transmitter`                                                            |
+| `message`                         | `Reflected power above 5 %`                                                          |
+| `status`                          | `1`                                                                                  |
+| `update_status`                   | `0`                                                                                  |
+| `recipient`                       | a Zabbix **username** that has signed in to the app, e.g. `ada.dawson`               |
+
+Expected: _Media type test successful_ with response `{"sent":1,"failed":0}` (or `"sent":0` when
+that user has no registered phone) and a notification on the phone within a few seconds. The
+relay drops an identical `eventid` + `status` + `recipient` inside 60 seconds, so a second test
+right away returns `"sent":0` - change `eventid` between tests.
+
+## 4. Give each user a media
+
+_Administration → Users_ (6.x) or _Users → Users_ (7.x) → the user → **Media** tab → **Add**:
+
+- **Type**: `Allclear push`
+- **Send to**: the user's Zabbix **username**, exactly as they sign in (`ada.dawson`, not an email
+  address or display name). This is the only thing the relay matches on.
+- **When active** and **Use if severity**: as you like. The phone applies its own per-severity
+  switches and quiet hours on top, so most teams leave all severities ticked here.
+
+Zabbix only notifies a user about hosts that user can **read**. If a user's groups have no
+permission on the host that raised the problem, no webhook runs for them, whatever the action says.
+
+## 5. Create the user group and the action
+
+### 5.1 User group `On-call`
+
+_Administration → User groups_ (6.x) or _Users → User groups_ (7.x) → **Create user group**:
+name `On-call`, add the people on the rota, and on the _Permissions_ tab give the group at least
+**Read** on the host groups they look after. Or, through the API:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "usergroup.create",
+  "id": 1,
+  "auth": "<api token>",
+  "params": {
+    "name": "On-call",
+    "users": [{ "userid": "3" }, { "userid": "4" }],
+    "rights": [{ "permission": 2, "id": "<host group id>" }]
+  }
+}
+```
+
+### 5.2 The action
+
+Zabbix cannot import actions (in any version), so `allclear-action.example.yaml` is the action
+written out as an `action.create` request. Use it either way:
+
+**In the frontend** - _Configuration → Actions → Trigger actions_ (6.x) or
+_Alerts → Actions → Trigger actions_ (7.x) → **Create action**, and copy from the file:
+
+| Tab                 | Setting                                                                                                                                                         |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Action              | Name `Allclear · notify on-call`; condition **Trigger severity is greater than or equals Warning** (raise to Average or High to page less); Enabled             |
+| Operations          | _Default operation step duration_ `600` (10 minutes); tick **Pause operations for suppressed problems**; tick _Notify about cancelled escalations_              |
+| Operations → 1      | Steps `1 - 1`, step duration `600`, _Send message to user groups_ → `On-call`, _Send only to_ → `Allclear push`, default message                                |
+| Operations → 2      | Steps `2 - 2`, step duration `0` (default), same recipients and media, **Conditions → Event is not acknowledged**                                               |
+| Recovery operations | _Send message to user groups_ → `On-call`, _Send only to_ → `Allclear push`, default message (or **Notify all involved** when step 2 targets a different group) |
+| Update operations   | _Send message to user groups_ → `On-call`, _Send only to_ → `Allclear push`, default message (optional - skip it if acknowledgement traffic is noisy)           |
+
+**Through the API** - fill in the two ids and post the file as JSON. With `yq` (v4) and `curl`:
+
+```sh
+MT=$(curl -s https://zabbix.example.com/api_jsonrpc.php -H 'content-type: application/json-rpc' \
+  -d '{"jsonrpc":"2.0","method":"mediatype.get","id":1,"auth":"'"$ZBX_TOKEN"'","params":{"output":["mediatypeid"],"filter":{"name":"Allclear push"}}}' \
+  | yq -p=json '.result[0].mediatypeid')
+UG=$(curl -s https://zabbix.example.com/api_jsonrpc.php -H 'content-type: application/json-rpc' \
+  -d '{"jsonrpc":"2.0","method":"usergroup.get","id":1,"auth":"'"$ZBX_TOKEN"'","params":{"output":["usrgrpid"],"filter":{"name":"On-call"}}}' \
+  | yq -p=json '.result[0].usrgrpid')
+
+sed "s/REPLACE_MEDIATYPEID/$MT/g; s/REPLACE_USRGRPID/$UG/g" allclear-action.example.yaml \
+  | yq -o=json ".auth = \"$ZBX_TOKEN\"" \
+  | curl -s https://zabbix.example.com/api_jsonrpc.php -H 'content-type: application/json-rpc' -d @-
+```
+
+`ZBX_TOKEN` is an API token (_Administration → General → API tokens_ on 6.0; _Users → API tokens_ on
+7.x) or a `user.login` session id. On 7.2 and newer, drop `.auth` and send the token as
+`-H "Authorization: Bearer $ZBX_TOKEN"` instead. Python users can replace `yq` with
+`python3 -c 'import sys,yaml,json; print(json.dumps(yaml.safe_load(sys.stdin)))'`.
+
+### 5.3 What the escalation does - and what it does not
+
+- **Step 1** runs the moment the problem event is created. **Step 2** runs 600 seconds later
+  _only if the problem is still not acknowledged_: Zabbix checks the operation condition when the
+  step becomes due and **skips** the operation otherwise. Acknowledging in the app, in the
+  frontend, or through the API all count.
+- **Pause operations for suppressed problems** means a problem in maintenance, or suppressed from
+  the app, **pauses** the escalation instead of paging; it resumes when the suppression ends.
+- The 10-minute rule is executed by `zabbix_server`. The app does not re-send, snooze or escalate
+  anything, so the rule holds when every phone is off, in Do Not Disturb or out of coverage.
+- The relay de-duplicates by `eventid` + `status` + `recipient` for 60 seconds, so a user who is in
+  two notified groups still gets one push per step.
+- Change the severity condition, the step length or the target group of step 2 freely; nothing in
+  the app depends on them. For a "Disaster only, escalate after 3 minutes" variant, clone the
+  action with condition _Trigger severity equals Disaster_ and step 1 duration `180`.
+
+## 6. Troubleshooting
+
+| Symptom                                                                                     | Cause and fix                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Test fails: `Allclear push failed: relay answered HTTP 401 {"error":"unauthorized",...}`    | `{$ALLCLEAR.SECRET}` differs from the relay's `ALLCLEAR_WEBHOOK_SECRET`. Re-paste both (watch for trailing whitespace or a rotated secret); restart the relay after changing its `.env`.                                                                                                                                                |
+| Test fails: `relay_url is "{$ALLCLEAR.RELAY_URL}" - define the global macro...`             | The global macro is missing or misspelled. Create it as in section 2.                                                                                                                                                                                                                                                                   |
+| Test fails: `relay answered HTTP 400 {"error":"invalid_severity"...}` (or `invalid_status`) | You left `{EVENT.NSEVERITY}` / `{EVENT.VALUE}` in the Test dialog. Enter `4` and `1`.                                                                                                                                                                                                                                                   |
+| Test fails: `relay answered HTTP 429 {"error":"rate_limited"...}`                           | More than 60 webhooks a minute from this Zabbix server. Zabbix retries after `Attempt interval`; if it happens in normal operation, raise the relay's limit only after checking for a flapping trigger.                                                                                                                                 |
+| Test fails with an SSL/certificate error                                                    | The Zabbix server does not trust the relay's certificate. Use a public CA (Let's Encrypt), or add your private CA to the Zabbix server host's trust store (`update-ca-certificates` / `update-ca-trust`) and restart `zabbix_server`. Do not put the relay on plain HTTP.                                                               |
+| Test fails with a timeout or "cannot connect"                                               | Firewall or DNS between the **Zabbix server host** and the relay. Test with `curl https://push.example.com/healthz` on that host. Raise the media type `Timeout` (default here 15s) only if the relay is genuinely slow.                                                                                                                |
+| Test succeeds with `{"sent":0,"failed":0}` and nothing arrives                              | The relay has no phone for that recipient on that server. Check: the user has signed in to the app since the relay was deployed; _Send to_ equals the username exactly; `{$ZABBIX.URL}` has the same origin as the URL entered in the app. The relay log line `recipient has no registered devices` confirms this case.                 |
+| Test succeeds with `"sent":0` on the second try                                             | Expected: 60-second de-duplication. Change `eventid`.                                                                                                                                                                                                                                                                                   |
+| `"failed":1` in the response                                                                | The relay accepted the alert but the push provider refused it. Look at the relay log (`notify: send failed` with the APNs/FCM reason) - see the relay README's troubleshooting table.                                                                                                                                                   |
+| Test works, real problems do not page                                                       | Check the action: enabled, condition matches the trigger severity, the user is in `On-call`, the user has **Read** on the host, the media is enabled with a matching _Use if severity_ / _When active_. _Reports → Action log_ (6.x) or _Reports → Action log_ / the problem's _Actions_ column shows every attempt and its error text. |
+| Step 2 fires although someone acknowledged                                                  | The acknowledgement happened after the step became due, or step 2 lacks the _Event is not acknowledged_ condition. Also check the frontend's _Acknowledge_ was ticked, not only a message added.                                                                                                                                        |
+| Nobody is paged during maintenance                                                          | Intended: _Pause operations for suppressed problems_. Untick it if you want pages during maintenance.                                                                                                                                                                                                                                   |
+| The app registers phones but shows `403 server_not_allowed` / `invalid_session`             | A relay-side setting (`ALLOWED_ZABBIX_SERVERS`, `ALLOW_HTTP_ZABBIX`) or an expired session; see the relay README.                                                                                                                                                                                                                       |
+
+Webhook log lines are written by `zabbix_server` at debug level 4 (`[ Allclear push ] POST ...`),
+and failures at level 3, so `DebugLevel=4` (or a runtime `zabbix_server -R log_level_increase=alerter`)
+shows exactly what was sent - minus the secret, which is never logged.

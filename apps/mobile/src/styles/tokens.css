@@ -1,0 +1,88 @@
+/*
+ * Nocturne design tokens - the source of truth for Allclear's look.
+ * Colours, type, radii and shadows come from the design handoff; retune here.
+ */
+:root {
+  color-scheme: dark;
+
+  --color-bg: #161826;
+  --color-surface: #232532;
+  --color-text: #e9e9ed;
+  --color-accent: #9184d9;
+  --color-accent-2: #a7a1db;
+  --color-divider: color-mix(in srgb, #e9e9ed 16%, transparent);
+
+  --color-neutral-100: #f3f5fe;
+  --color-neutral-200: #e4e7f5;
+  --color-neutral-300: #cfd3e5;
+  --color-neutral-400: #b2b6ca;
+  --color-neutral-500: #9397ab;
+  --color-neutral-600: #75798c;
+  --color-neutral-700: #595d6c;
+  --color-neutral-800: #3f424d;
+  --color-neutral-900: #292b31;
+
+  --color-accent-100: #f5f4ff;
+  --color-accent-200: #e7e5fe;
+  --color-accent-300: #d2cefd;
+  --color-accent-400: #b5abfc;
+  --color-accent-500: #968ae0;
+  --color-accent-600: #796cbf;
+  --color-accent-700: #5d5294;
+  --color-accent-800: #423a6a;
+  --color-accent-900: #2b2741;
+
+  /* Status - severity never by colour alone; always pair with the word. */
+  --ok: oklch(0.74 0.13 158);
+  --sev-disaster: oklch(0.66 0.2 22);
+  --sev-high: oklch(0.71 0.17 42);
+  --sev-average: oklch(0.77 0.15 66);
+  --sev-warning: oklch(0.85 0.14 92);
+  --sev-info: oklch(0.74 0.11 255);
+  --sev-none: #9397ab;
+
+  --font-heading: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-heading-weight: 500;
+  --font-body: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, Menlo, Consolas, monospace;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 14px;
+  --radius-pill: 6px;
+
+  --shadow-sm: 0 0 0 1px #3f424d;
+  --shadow-md: 0 0 0 1px #595d6c, 0 6px 18px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 0 0 1px #9397ab, 0 16px 40px rgba(0, 0, 0, 0.65);
+
+  /* Layout */
+  --gutter: 18px;
+  --tabbar-space: 110px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /*
+   * The handoff starts content 66 px down on a frame whose status bar is 62 px,
+   * i.e. a few pixels clear of it. Adding a flat 20 px to the inset overshot
+   * that on phones with a Dynamic Island, where the inset alone is 59 px. Sit
+   * just below the inset instead, with a floor so a plain browser tab that
+   * reports no inset still gets breathing room.
+   */
+  --screen-top: max(calc(var(--safe-top) + 8px), 22px);
+  --detail-top: max(calc(var(--safe-top) + 4px), 16px);
+  --tap: 44px;
+
+  /* Motion */
+  --ease-sheet: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-sheet: 260ms;
+  --dur-toast: 200ms;
+  --dur-banner: 400ms;
+
+  /* Faded rule - Nocturne signature */
+  --rule: linear-gradient(
+    to right,
+    transparent,
+    var(--color-divider) 48px,
+    var(--color-divider) calc(100% - 48px),
+    transparent
+  );
+}
