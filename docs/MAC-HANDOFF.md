@@ -208,23 +208,29 @@ xcrun altool --upload-app -f /tmp/export/App.ipa -t ios \
   --apiKey C53SRV499M --apiIssuer c82bd562-a283-47ed-8f2d-20936b58f9cc
 ```
 
-### Build numbers are rewritten at export
+### Version and build numbers
 
-`CURRENT_PROJECT_VERSION` in `project.pbxproj` is **not** what ships. The
-`app-store-connect` export method manages the build number itself: it queries
-App Store Connect and bumps past whatever is already there. An archive built
-from `CURRENT_PROJECT_VERSION = 4` exported as `CFBundleVersion = 7`.
+The scheme is **version `1.0.N`, build `N`** - one number, written in two
+places in `project.pbxproj`, both configurations:
 
-So the old advice to bump `CURRENT_PROJECT_VERSION` by hand before every upload
-is unnecessary. Confirm what actually shipped rather than assuming:
+    MARKETING_VERSION = 1.0.8;
+    CURRENT_PROJECT_VERSION = 8;
+
+and mirrored in `apps/mobile/src/config.ts` (`APP_VERSION`), which the Settings
+footer shows. Bump all three together before archiving.
+
+`ExportOptions.plist` sets `manageAppVersionAndBuildNumber` to `false`, so what
+is in source is exactly what ships. It used to be left at Xcode's default, which
+queries App Store Connect and rewrites the build number at export time - an
+archive built from `CURRENT_PROJECT_VERSION = 4` once shipped as build 7. That
+is convenient until you want a deliberate scheme; with it off, a duplicate
+version/build pair is rejected at upload rather than silently renumbered.
+
+Confirm what actually shipped rather than assuming:
 
 ```bash
-unzip -p /tmp/export/App.ipa 'Payload/App.app/Info.plist' | plutil -p - | grep CFBundleVersion
+unzip -p /tmp/export/App.ipa 'Payload/App.app/Info.plist' | plutil -p - | grep -E 'CFBundle(Short)?Version'
 ```
-
-To take manual control instead, add `manageAppVersionAndBuildNumber: false` to
-`ExportOptions.plist` — then the pbxproj value ships and duplicates are your
-problem to avoid.
 
 ### Confirming the export is correct
 

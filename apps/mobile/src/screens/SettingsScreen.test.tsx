@@ -4,6 +4,7 @@ import type { Session, Severity } from '@allclear/zabbix-client';
 import { serializeBoards } from '@/model';
 import type { Board, BoardView, Derived, HostView } from '@/model/types';
 import type * as Model from '@/model';
+import { APP_NAME, APP_VERSION } from '@/config';
 import { useStore } from '@/store';
 import { EXAMPLE_BOARDS } from '@/store/deps';
 import SettingsScreen from './SettingsScreen';
@@ -405,7 +406,7 @@ describe('SettingsScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(
-      screen.getByText('Allclear 0.1 · native wrapper for push · zabbix.example.com'),
+      screen.getByText(`${APP_NAME} ${APP_VERSION} · native wrapper for push · zabbix.example.com`),
     ).toBeTruthy();
   });
 });
