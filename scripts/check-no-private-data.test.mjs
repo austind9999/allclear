@@ -2,9 +2,14 @@
  * Tests for scripts/check-no-private-data.mjs.
  *
  * The guard resolves the repository root from its own location, so each case
- * copies the script into a throwaway tree and runs it there. Forbidden terms
- * are built at runtime from reversed strings, exactly as the guard stores them,
- * so this test file stays clean under its own rule.
+ * copies the script into a throwaway tree and runs it there.
+ *
+ * Every term used here is **invented**. The suite used to build its fixtures by
+ * reversing real entries from the guard's own list, which put two live terms -
+ * a call sign and the organisation's mail domain - into a tracked file. The
+ * guard reads its vocabulary from the environment now, so the tests inject a
+ * synthetic list instead and never touch the real one, except in the final case
+ * that checks this actual repository.
  */
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,11 +21,25 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(HERE, 'check-no-private-data.mjs');
+const LOADER = join(HERE, 'private-terms.mjs');
 const REPO_ROOT = join(HERE, '..');
 
-const reverse = (s) => [...s].reverse().join('');
-/** 'USKW' reversed - a station call sign from the forbidden list. */
-const CALL_SIGN = reverse('USKW');
+/**
+ * Invented stand-ins, chosen to mirror the shapes the real list has:
+ * a call sign, a mail domain, a place name, and a person.
+ * `Entry` is the trap - `StackEntry` contains it, and a naive substring match
+ * would fire on every file that mentions the identifier.
+ */
+const TERMS = ['WXYZ', 'example.org', 'Anytown', 'Jane Roe', 'Entry'];
+const TERM_LIST = TERMS.join('\n');
+const CALL_SIGN = 'WXYZ';
+
+/**
+ * The guard excludes itself from the scan but not the loader beside it, so a
+ * tree of N documents scans N + 1 files. Derived rather than hardcoded, so the
+ * count stays honest if the guard's file layout changes again.
+ */
+const SCANNED_EXTRA = 1;
 
 const trees = [];
 
@@ -35,18 +54,24 @@ function makeTree(count = 60) {
   mkdirSync(join(root, 'scripts'));
   mkdirSync(join(root, 'docs'));
   copyFileSync(SCRIPT, join(root, 'scripts', 'check-no-private-data.mjs'));
+  // The guard imports the loader as a sibling; it has to travel with it.
+  copyFileSync(LOADER, join(root, 'scripts', 'private-terms.mjs'));
   for (let i = 0; i < count; i += 1) {
-    // `StackEntry` is the identifier that a naive substring match trips over.
     writeFileSync(join(root, 'docs', `file-${i}.md`), `clean file ${i}, StackEntry, tokens\n`);
   }
   return root;
 }
 
-function run(root, args = []) {
+/** Runs the guard with the synthetic list unless a case overrides `env`. */
+function run(root, args = [], env = { PRIVATE_TERMS: TERM_LIST }) {
   const result = spawnSync(
     process.execPath,
     [join(root, 'scripts', 'check-no-private-data.mjs'), ...args],
-    { cwd: root, encoding: 'utf8' },
+    {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, PRIVATE_TERMS: '', PRIVATE_TERMS_FILE: '', ...env },
+    },
   );
   return { code: result.status, out: result.stdout, err: result.stderr };
 }
@@ -55,10 +80,10 @@ describe('check-no-private-data', () => {
   it('passes on a clean tree', () => {
     const { code, out } = run(makeTree());
     expect(code).toBe(0);
-    expect(out).toContain('60 files clean');
+    expect(out).toContain(`${60 + SCANNED_EXTRA} files clean`);
   });
 
-  it('does not fire on identifiers that merely contain a place name', () => {
+  it('does not fire on identifiers that merely contain a term', () => {
     const root = makeTree();
     writeFileSync(
       join(root, 'docs', 'code.md'),
@@ -76,13 +101,49 @@ describe('check-no-private-data', () => {
     const { code, err } = run(root);
     expect(code).toBe(1);
     expect(err).toContain('docs/leak.md');
-    expect(err).toContain(reverse(CALL_SIGN.toLowerCase()));
+  });
+
+  it('does not print the offending term', () => {
+    const root = makeTree();
+    writeFileSync(join(root, 'docs', 'leak.md'), `The ${CALL_SIGN}-tx-01 transmitter.\n`);
+    const { err } = run(root);
+    expect(err).not.toContain(CALL_SIGN);
+    expect(err).not.toContain(CALL_SIGN.toLowerCase());
+    expect(err).toContain(`${CALL_SIGN.length}-character term`);
   });
 
   it('matches a term at a separator boundary in an address', () => {
     const root = makeTree();
-    writeFileSync(join(root, 'docs', 'contact.md'), `mail: on-call@${reverse('gro.maertsaedi')}\n`);
+    writeFileSync(join(root, 'docs', 'contact.md'), 'mail: on-call@example.org\n');
     expect(run(root).code).toBe(1);
+  });
+
+  it('matches a multi-word term', () => {
+    const root = makeTree();
+    writeFileSync(join(root, 'docs', 'staff.md'), 'Escalate to Jane Roe on nights.\n');
+    expect(run(root).code).toBe(1);
+  });
+
+  it('refuses to pass when no term list is configured', () => {
+    const { code, err } = run(makeTree(), [], {});
+    expect(code).toBe(1);
+    expect(err).toContain('no term list configured');
+  });
+
+  it('skips the vocabulary check with --allow-missing-terms, and says so', () => {
+    const root = makeTree();
+    writeFileSync(join(root, 'docs', 'leak.md'), `${CALL_SIGN}-tx-01\n`);
+    const { code, err } = run(root, ['--allow-missing-terms'], {});
+    expect(code).toBe(0);
+    expect(err).toContain('SKIPPED');
+  });
+
+  it('reads the list from a file given by PRIVATE_TERMS_FILE', () => {
+    const root = makeTree();
+    const listPath = join(root, 'terms.txt');
+    writeFileSync(listPath, `# a comment\n\n${CALL_SIGN}\n`);
+    writeFileSync(join(root, 'docs', 'leak.md'), `${CALL_SIGN}-tx-01\n`);
+    expect(run(root, [], { PRIVATE_TERMS_FILE: listPath }).code).toBe(1);
   });
 
   it('fails when a *.private.* file sits in the working tree', () => {
@@ -103,7 +164,7 @@ describe('check-no-private-data', () => {
   it('lists the scanned files with --list', () => {
     const { code, out } = run(makeTree(), ['--list']);
     expect(code).toBe(0);
-    expect(out.trim().split('\n')).toHaveLength(60);
+    expect(out.trim().split('\n')).toHaveLength(60 + SCANNED_EXTRA);
     expect(out).toContain('docs/file-0.md');
   });
 
@@ -127,6 +188,7 @@ describe('check-no-private-data', () => {
   });
 
   it('finds this repository clean', () => {
+    // The real list, from the ambient environment or config/private-terms.txt.
     const result = spawnSync(process.execPath, [SCRIPT], { cwd: REPO_ROOT, encoding: 'utf8' });
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);

@@ -42,3 +42,6 @@ apps/mobile/android/build/
 apps/mobile/android/app/build/
 apps/mobile/android/local.properties
 apps/mobile/android/.idea/
+
+# The real private-data vocabulary. Never committed; see the .example file.
+config/private-terms.txt

@@ -31,8 +31,19 @@ jobs:
 
       # Node-only and fast, so it runs before the install: a documentation-only
       # pull request that pastes a real host name fails here in seconds.
+      # The vocabulary is not in the repository; it comes from a secret. A fork
+      # has no access to it, so there the guard reports that it could not run
+      # rather than passing silently over an unchecked tree.
       - name: No organisation-specific data
-        run: node scripts/check-no-private-data.mjs
+        env:
+          PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
+        run: |
+          if [ -z "$PRIVATE_TERMS" ]; then
+            echo "::warning::PRIVATE_TERMS secret unavailable (fork?) - vocabulary check skipped"
+            node scripts/check-no-private-data.mjs --allow-missing-terms
+          else
+            node scripts/check-no-private-data.mjs
+          fi
 
       - run: pnpm install --frozen-lockfile
 
@@ -47,6 +58,8 @@ jobs:
       - name: Format
         run: pnpm format:check
       - name: Test
+        env:
+          PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
         run: pnpm test
       - name: Build
         run: pnpm build

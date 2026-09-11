@@ -11,11 +11,18 @@
  *   2. No publishable file contains an organisation-specific term (station call
  *      signs, place names, staff names, vendor account names).
  *
- * The forbidden strings are stored reversed so that this file itself does not
- * contain them; a plain grep over the repository stays clean. The same list is
- * enforced per-file by packages/zabbix-client/test/no-private-data.test.ts -
- * this script is the repository-wide version and is what CI runs, so it also
- * covers docs, README, scripts, workflows and the app source.
+ * The vocabulary is NOT stored here. It is loaded at run time by
+ * scripts/private-terms.mjs, which documents the sources. It used to be kept
+ * in this file character-reversed, and duplicated in
+ * packages/zabbix-client/test/no-private-data.test.ts; the two copies had
+ * already drifted apart, leaving one term unguarded in the test. Both now read
+ * the same list.
+ *
+ * Without a configured list this exits non-zero and checks nothing. A guard
+ * that matches an empty list passes over any input while still printing
+ * success, which is worse than no guard at all. Pass --allow-missing-terms to
+ * downgrade that to a warning - for forks that have no access to the list, and
+ * which therefore cannot run this check meaningfully.
  *
  *   node scripts/check-no-private-data.mjs          # exits 1 on any hit
  *   node scripts/check-no-private-data.mjs --list   # print the scanned files
@@ -26,55 +33,10 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { compileTermPatterns, loadPrivateTerms, redact } from './private-terms.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const REPO_ROOT = resolve(dirname(SELF), '..');
-
-const reverse = (s) => [...s].reverse().join('');
-
-/** Organisation-specific vocabulary, stored reversed. */
-const FORBIDDEN = [
-  'maertsaedI',
-  'gro.maertsaedi',
-  'USKW',
-  'ZIVW',
-  'NPCW',
-  'VLCW',
-  'JRKW',
-  'WRKW',
-  'VSKW',
-  'KRNW',
-  'BSCW',
-  'XC432W',
-  'yelpoC',
-  'amraP',
-  'tneK',
-  'dnalevelC',
-  'noskcida',
-  'noskciD nitsuA',
-  'narT sucraM',
-  'najarataN ayirP',
-  'rofakO maS',
-  'rehcsiF aneL',
-  'eeL nadroJ',
-  'syugmaerts',
-  'ovikaN',
-  'CT-DI',
-  'CM-DI',
-].map((s) => reverse(s).toLowerCase());
-
-/**
- * Match a term only when it is not glued to other letters or digits, so that a
- * four-letter place name does not fire on an identifier that merely contains
- * it (`StackEntry` swallows one of the terms as a substring). Separators such
- * as `-`, `.`, `_` and `@` still count as boundaries, which is how the terms
- * appear in real host names and addresses (`wxyz-tx-01`, `name@example.org`).
- */
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const PATTERNS = FORBIDDEN.map((term) => ({
-  term,
-  re: new RegExp(`(?<![a-z0-9])${escapeRe(term)}(?![a-z0-9])`),
-}));
 
 /** Directories that never hold source we publish. */
 const SKIP_DIRS = new Set([
@@ -153,6 +115,7 @@ function scannable(file) {
 
 function main() {
   const listOnly = process.argv.includes('--list');
+  const allowMissingTerms = process.argv.includes('--allow-missing-terms');
 
   const privateFiles = walk(REPO_ROOT)
     .filter((f) => isPrivateName(f.slice(f.lastIndexOf(sep) + 1)))
@@ -165,6 +128,24 @@ function main() {
     return;
   }
 
+  const loaded = loadPrivateTerms();
+  if (loaded === null) {
+    const how =
+      'set PRIVATE_TERMS, or PRIVATE_TERMS_FILE, or create config/private-terms.txt ' +
+      '(see config/private-terms.example.txt)';
+    if (allowMissingTerms) {
+      console.warn(
+        `no-private-data: no term list configured - vocabulary check SKIPPED (${how}). ` +
+          'Only the *.private.* check ran.',
+      );
+    } else {
+      console.error(`no-private-data: no term list configured, refusing to pass - ${how}`);
+      process.exitCode = 1;
+      return;
+    }
+  }
+  const patterns = loaded === null ? [] : compileTermPatterns(loaded.terms);
+
   const hits = [];
   for (const file of files) {
     let text;
@@ -173,11 +154,11 @@ function main() {
     } catch {
       continue; // unreadable or genuinely binary; nothing to check
     }
-    const found = PATTERNS.filter(({ re }) => re.test(text));
+    const found = patterns.filter(({ re }) => re.test(text));
     if (found.length > 0) {
       hits.push({
         file: posix(relative(REPO_ROOT, file)),
-        terms: found.map(({ term }) => reverse(term)),
+        terms: found.map(({ term }) => redact(term)),
       });
     }
   }
@@ -191,7 +172,7 @@ function main() {
   }
 
   for (const { file, terms } of hits) {
-    console.error(`no-private-data: ${file} contains ${terms.join(', ')} (shown reversed)`);
+    console.error(`no-private-data: ${file} contains a forbidden ${terms.join(', ')}`);
   }
   for (const file of privateFiles) {
     console.error(
@@ -204,8 +185,9 @@ function main() {
     return;
   }
 
+  const via = loaded === null ? 'vocabulary check skipped' : `${loaded.terms.length} terms`;
   console.log(
-    `no-private-data: ${files.length} files clean, no *.private.* file in the working tree`,
+    `no-private-data: ${files.length} files clean (${via}), no *.private.* file in the working tree`,
   );
 }
 

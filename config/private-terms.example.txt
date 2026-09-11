@@ -1,0 +1,29 @@
+# Organisation-specific vocabulary for the private-data guards.
+#
+# Copy to `config/private-terms.txt` and fill in the real values. That path is
+# git-ignored; this example is not. Never put real terms in this file.
+#
+# One term per line. Blank lines and lines starting with # are ignored. Terms
+# are matched case-insensitively, on word boundaries, so a short term will not
+# fire on a longer identifier that merely contains it.
+#
+# Include anything that identifies a real deployment:
+#   - the organisation name, and its email domain
+#   - broadcast call signs and facility identifiers
+#   - place names specific to the deployment
+#   - staff names, and account or login names
+#   - vendor or partner account names
+#
+# CI reads the same list from the PRIVATE_TERMS repository secret rather than
+# from a file. Keep the two in step.
+#
+# The placeholders below use RFC 2606 reserved names on purpose. This file is
+# tracked, and the guard scans it like any other: a placeholder that collided
+# with a real term would make the guard flag its own example.
+
+Example Organisation
+example.invalid
+QQQQ
+Examplewick
+Jane Roe
+jroe
