@@ -1,51 +1,161 @@
 # Building the iOS app on a Mac
 
-Everything up to this point was developed on Windows, where no part of the
-native iOS toolchain can run. This is the handover note for the Mac.
+The native iOS project now lives in this repository at `apps/mobile/ios/`. It is
+already generated, customised by hand, and building. This note is what a new Mac
+needs in order to build it.
+
+> **Do not run `cap add ios`.** It regenerates `apps/mobile/ios/` from scratch and
+> will destroy the hand-edited `AppDelegate.swift`, `App.entitlements` and
+> `Info.plist` described in §5. Use `cap sync ios`, which only copies the web
+> build and plugin configuration. Earlier revisions of this document told you to
+> run `cap add ios`; that was correct only before the directory was committed.
 
 ## What you need
 
-- macOS with Xcode installed, opened once so it has finished its first-run setup
-- Node 20 or newer, and pnpm 9 (`corepack enable && corepack prepare pnpm@9 --activate`)
-- CocoaPods (`brew install cocoapods`, or `sudo gem install cocoapods`)
-- For a device build only: an Apple Developer account signed into Xcode
+- macOS with Xcode installed and opened once, so first-run setup has finished
+- Node 20 or newer, and pnpm 9
+- An Apple Developer account signed into Xcode — **device and archive builds only**
+
+CocoaPods is **not** needed and never has been on Capacitor 8. There is no
+`Podfile` and no CocoaPods `.xcworkspace`; dependencies resolve through Swift
+Package Manager when the project is opened or built. Open
+`apps/mobile/ios/App/App.xcodeproj`. (The `App.xcodeproj/project.xcworkspace`
+inside it is the implicit one Xcode creates for every project — not a Pods
+workspace, and not what you open.)
 
 The Simulator needs none of the account setup. Do that first.
 
-## 1. Unpack and check
+### Verified combinations
+
+|          | Original Mac  | Current Mac          |
+| -------- | ------------- | -------------------- |
+| macOS    | Darwin 25.5   | 15.7.9 (Darwin 24.6) |
+| Hardware | Apple Silicon | Intel (`iMac17,1`)   |
+| Xcode    | 26.6          | 26.3, iOS 26.2 SDK   |
+| Node     | 26.5.0        | 22.23.2              |
+| pnpm     | 9.15.9        | 9.15.9               |
+
+Both work. The differences below follow from the hardware.
+
+### Installing Node and pnpm
+
+Homebrew's prefix differs by architecture, and that decides whether a user
+prefix is needed:
+
+- **Apple Silicon** — `/opt/homebrew/bin` may not be writable by your account.
+  Install to a user prefix and put it on `PATH`:
+
+  ```bash
+  npm install -g pnpm@9 --prefix ~/.local
+  export PATH="$HOME/.local/bin:$PATH"
+  ```
+
+- **Intel** — `/usr/local/bin` is writable, so install normally and skip the
+  `PATH` export entirely:
+
+  ```bash
+  brew install node@22 && npm install -g pnpm@9
+  ```
+
+`corepack` is also available and works, but the repository pins
+`packageManager: pnpm@9.15.9`, so match that version however you install it.
+
+### TLS: `NODE_EXTRA_CA_CERTS` is required
+
+On a clean Mac, `npm` and `pnpm` may fail with:
+
+```
+npm error code UNABLE_TO_GET_ISSUER_CERT_LOCALLY
+```
+
+This is **not** a corporate proxy. The npm registry's certificate chain ends in
+a `GTS Root R4` cross-signed by the original `GlobalSign Root CA`. Node bundles
+GlobalSign R3 and R6 but not that original root, so OpenSSL cannot complete the
+chain. macOS does have it, which is why `curl`, `brew` and `git` all work while
+Node alone fails.
+
+Export the system roots and point Node at them:
 
 ```bash
-git clone allclear.bundle allclear
+mkdir -p ~/.certs
+security find-certificate -a -p /System/Library/Keychains/SystemRootCertificates.keychain > ~/.certs/macos-roots.pem
+echo 'export NODE_EXTRA_CA_CERTS="$HOME/.certs/macos-roots.pem"' >> ~/.zshrc
+```
+
+This adds legitimate Apple-shipped roots. Do **not** reach for
+`strict-ssl=false` or `NODE_TLS_REJECT_UNAUTHORIZED=0`; both disable
+verification rather than fixing it.
+
+## 1. Check out and verify
+
+```bash
+git clone https://github.com/austind9999/allclear.git
 cd allclear
 pnpm install
 pnpm check
 ```
 
 `pnpm check` runs the private-data guard, typecheck, lint, format check, the
-full test suite and the production build. It should finish clean. If it does
-not, stop there - a native build on top of a broken web build only confuses the
-diagnosis.
+full test suite and the production build. Expect exit 0 and **707 tests**. If it
+does not pass, stop — a native build on top of a broken web build only confuses
+the diagnosis.
+
+Two files are git-ignored and must be moved out of band; the repository alone is
+not a complete backup:
+
+| File                               | Why it matters if lost                                                                                               |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `apps/mobile/.env.local`           | Holds `VITE_PUSH_RELAY_URL`, compiled in at build time. Without it the app builds fine and never registers for push. |
+| `services/push-relay/caprover.env` | Production relay config including `ALLCLEAR_WEBHOOK_SECRET`. Also recoverable from CapRover's env vars.              |
+
+`services/push-relay/.env` is a **local test** config — different secret,
+loopback host, `ALLOW_HTTP_ZABBIX=true`. Never deploy it.
+
+### If you copied the tree instead of cloning it
+
+Copying through a zip, a cloud sync or a shared folder can silently append `.xml`
+to files whose extension the transport does not recognise. This has happened, to
+`App.entitlements` and to both storyboards in `Base.lproj`. The symptoms differ
+and neither is obvious:
+
+- Missing storyboards fail the build loudly (`Build input file cannot be found`).
+- A missing `App.entitlements` **builds and signs fine**, then every keychain
+  write fails at runtime with `-34018`, which the app surfaces as a sign-in
+  error rather than as a storage fault.
+
+Do not scan for this by guessing extensions. Check every path the project
+actually references:
+
+```bash
+cd apps/mobile/ios/App
+plutil -convert json -o /tmp/pbx.json App.xcodeproj/project.pbxproj
+```
+
+then confirm each `PBXFileReference` path exists on disk. Cloning from git
+avoids the problem entirely.
 
 ## 2. Simulator build, no account required
 
 ```bash
 pnpm build
-pnpm --filter @allclear/mobile exec cap add ios
 pnpm --filter @allclear/mobile exec cap sync ios
-open apps/mobile/ios/App/App.xcworkspace
+open apps/mobile/ios/App/App.xcodeproj
 ```
 
-In Xcode pick any iPhone simulator and press Run. This is the moment the native
-path is proven: CocoaPods resolved, the plugins compiled, the web build loaded
-inside the shell. Expect to spend the time here, not later.
+Pick any iPhone simulator and press Run. To prove the toolchain from the command
+line without any signing identity:
 
-Known things to watch, none of which have ever been exercised on real hardware:
+```bash
+cd apps/mobile/ios/App
+xcodebuild build -project App.xcodeproj -scheme App -configuration Debug \
+  -sdk iphonesimulator26.2 -destination 'generic/platform=iOS Simulator' \
+  CODE_SIGNING_ALLOWED=NO
+```
 
-- `@aparajita/capacitor-secure-storage` and `@aparajita/capacitor-biometric-auth`
-  are third-party pods; if either fails to resolve, check its README for the
-  minimum iOS deployment target and raise it in `ios/App/Podfile`.
-- The Simulator has no biometrics unless you enable them under
-  Features > Face ID, and no push at all.
+Watch for:
+
+- The Simulator has no biometrics unless enabled under Features > Face ID, and
+  no push at all. `simctl push` tests notification rendering without APNs.
 - Demo mode is the fastest smoke test: "Try it with sample data" needs no server.
 
 ## 3. Talking to a real Zabbix
@@ -55,30 +165,100 @@ cross-origin rules, so none of the proxy setup the web build needs applies.
 Enter the server with its subpath if it has one, for example
 `https://zabbix.example.com/zabbix`, and sign in with a normal Zabbix account.
 
-## 4. Device build and push
+## 4. Signing, archiving and uploading
 
-This is where the Apple Developer account is required. In order:
+Sign into Xcode (Settings > Accounts) with the Apple ID that owns team
+`6GX4F3N7J5`. Xcode issues the Apple Development and Apple Distribution
+certificates itself on first use — you do not need to export them from the old
+Mac. Only `Developer ID Application` will be present beforehand, and that one is
+for Mac distribution and cannot sign an App Store build.
 
-1. Xcode > Settings > Accounts, sign in, and select the team on the App target.
-2. Set a bundle identifier you own. The repository ships `com.austind9999.allclear` in
-   `apps/mobile/capacitor.config.ts`. Change it there **and** in the Xcode project
-   (`PRODUCT_BUNDLE_IDENTIFIER`, both configurations): `cap sync` does not rewrite it,
-   only `cap add` reads `appId`.
-3. On the App target > Signing & Capabilities, add **Push Notifications** and
-   **Background Modes** with _Remote notifications_ ticked.
-4. In the Apple Developer portal, create an **APNs authentication key**, the
-   `.p8`. Note the key id and your team id; the relay needs all three, see
-   `services/push-relay/README.md`.
-5. Time Sensitive alerts work at this point. **Critical Alerts** additionally
-   require an entitlement Apple grants only on request, per app, after review.
-   Until it is granted, `APNS_CRITICAL` in the relay must stay off.
+`security find-identity -v -p codesigning` may list only one valid identity even
+when signing works correctly. It is a conservative filter, not a diagnosis — the
+archive is the real test.
 
-`docs/DEPLOY.md` covers internal distribution through Apple Business Manager and
-Intune, and the relay in full.
+Put the App Store Connect API key in place:
+
+```bash
+mkdir -p ~/.appstoreconnect/private_keys
+cp AuthKey_C53SRV499M.p8 ~/.appstoreconnect/private_keys/
+chmod 600 ~/.appstoreconnect/private_keys/AuthKey_C53SRV499M.p8
+```
+
+Verify with a read-only call before building anything:
+
+```bash
+xcrun altool --list-apps --apiKey C53SRV499M \
+  --apiIssuer c82bd562-a283-47ed-8f2d-20936b58f9cc
+```
+
+Then archive, export and validate. `ExportOptions.plist` is now committed
+alongside the project, so it no longer needs recreating:
+
+```bash
+cd apps/mobile/ios/App
+xcodebuild archive -project App.xcodeproj -scheme App -configuration Release \
+  -sdk iphoneos -archivePath /tmp/Allclear.xcarchive -allowProvisioningUpdates
+xcodebuild -exportArchive -archivePath /tmp/Allclear.xcarchive \
+  -exportOptionsPlist ExportOptions.plist -exportPath /tmp/export \
+  -allowProvisioningUpdates
+xcrun altool --validate-app -f /tmp/export/App.ipa -t ios \
+  --apiKey C53SRV499M --apiIssuer c82bd562-a283-47ed-8f2d-20936b58f9cc
+xcrun altool --upload-app -f /tmp/export/App.ipa -t ios \
+  --apiKey C53SRV499M --apiIssuer c82bd562-a283-47ed-8f2d-20936b58f9cc
+```
+
+### Build numbers are rewritten at export
+
+`CURRENT_PROJECT_VERSION` in `project.pbxproj` is **not** what ships. The
+`app-store-connect` export method manages the build number itself: it queries
+App Store Connect and bumps past whatever is already there. An archive built
+from `CURRENT_PROJECT_VERSION = 4` exported as `CFBundleVersion = 7`.
+
+So the old advice to bump `CURRENT_PROJECT_VERSION` by hand before every upload
+is unnecessary. Confirm what actually shipped rather than assuming:
+
+```bash
+unzip -p /tmp/export/App.ipa 'Payload/App.app/Info.plist' | plutil -p - | grep CFBundleVersion
+```
+
+To take manual control instead, add `manageAppVersionAndBuildNumber: false` to
+`ExportOptions.plist` — then the pbxproj value ships and duplicates are your
+problem to avoid.
+
+### Confirming the export is correct
+
+```bash
+codesign -dvvv Payload/App.app          # Authority: Apple Distribution
+codesign -d --entitlements :- Payload/App.app
+```
+
+A correct App Store export shows `aps-environment = production` (Xcode rewrites
+the `development` value in `App.entitlements`), `beta-reports-active = 1`,
+`get-task-allow = 0`, and a `keychain-access-groups` entry. A missing
+`keychain-access-groups` is the `-34018` failure described above.
+
+### Push and Critical Alerts
+
+Time Sensitive alerts work once signing does. **Critical Alerts** additionally
+require an entitlement Apple grants only on request, per App ID. Until granted,
+`APNS_CRITICAL` in the relay must stay off. When it is granted, three things are
+needed together — the entitlement in `App.entitlements`, `APNS_CRITICAL=true`,
+and `.criticalAlert` added to the plugin's `requestAuthorization` options, which
+otherwise requests only `[.alert, .sound, .badge]`.
+
+Do not change the bundle id `com.austind9999.allclear`; a pending Critical
+Alerts request binds to one App ID, and changing it restarts the request.
+
+`docs/DEPLOY.md` covers internal distribution and the relay in full.
 
 ## What is deliberately not here
 
 - `config/*.private.json` and any real host export. The repository ships only
-  invented sample data, and `pnpm check` fails if that ever stops being true.
-- Any `.env.local`. Copy `apps/mobile/.env.example` if you want the web dev proxy.
-- `node_modules` and `dist`, both rebuilt by the commands above.
+  invented sample data, and `pnpm check` fails if that stops being true.
+- `apps/mobile/.env.local` and `services/push-relay/caprover.env` — see §1.
+- Any `.p8` key, APNs or App Store Connect.
+- `node_modules` and `dist`, both rebuilt by the commands above. Note that
+  `node_modules` is architecture-specific: a tree copied from an Apple Silicon
+  Mac carries `darwin-arm64` binaries and must be deleted and reinstalled on an
+  Intel Mac, and vice versa.
