@@ -33,7 +33,7 @@ describe('SwitchRow', () => {
   });
 
   it('renders the hint next to the label', () => {
-    render(<SwitchRow on onChange={vi.fn()} label="Escalate" hint="Rings through quiet hours" />);
-    expect(screen.getByText('Rings through quiet hours')).toBeTruthy();
+    render(<SwitchRow on onChange={vi.fn()} label="Escalate" hint="Applies at any hour" />);
+    expect(screen.getByText('Applies at any hour')).toBeTruthy();
   });
 });

@@ -361,9 +361,10 @@ everything else keeps working. Any _invalid_ value fails start-up with a list of
 This is the one relay setting with a user-visible trade-off, so decide it before you roll out.
 
 **Default (`RELAY_VISIBLE_ALERTS=false`).** The relay sends a payload the operating system cannot
-draw - an APNs background push, or a data-only FCM message. The app wakes, applies the user's quiet
-hours and per-severity switches, and raises the notification itself. This is the only configuration
-in which those in-app preferences actually silence a page.
+draw - an APNs background push, or a data-only FCM message. The app wakes, applies the user's
+per-severity switches, and raises the notification itself. This is the only configuration in which
+the device itself silences a page - and it never happens on iOS, which does not deliver the silent
+form to the app at all.
 
 The cost, honestly:
 

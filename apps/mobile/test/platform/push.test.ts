@@ -256,7 +256,7 @@ describe('startPush', () => {
     expect(h.onReceived).toHaveBeenCalledTimes(1);
   });
 
-  it('stays silent when quiet hours or a severity switch filter the push out', async () => {
+  it('stays silent when a severity switch filters the push out', async () => {
     const fetchImpl = vi.fn(async () => new Response('{}', { status: 200 }));
     const h = { ...handlers(fetchImpl as unknown as typeof fetch), alertFor: vi.fn(() => null) };
     await startPush(h);
