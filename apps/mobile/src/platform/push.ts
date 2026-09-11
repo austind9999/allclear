@@ -4,15 +4,14 @@
  * is a no-op. Everything is wrapped so a missing plugin, a denied permission
  * or an unreachable relay can never break the app.
  *
- * Device-side filtering (README "Push notifications": quiet hours and the
- * per-severity switches are enforced on the device, so no preferences live on
- * the relay) needs the OS notification to be raised by us rather than by the
- * system: a payload that carries a visible alert is drawn before any app code
- * runs and can no longer be suppressed. So a *silent* push (data only, no
- * alert text) is turned into a local notification here, and only when
- * `alertFor()` says the user's preferences allow it. A payload that does carry
- * alert text is left alone - the OS has already shown it and a local
- * notification would double it up.
+ * Device-side filtering (the per-severity switches) needs the OS notification
+ * to be raised by us rather than by the system: a payload that carries a
+ * visible alert is drawn before any app code runs and can no longer be
+ * suppressed. So a *silent* push (data only, no alert text) is turned into a
+ * local notification here, and only when `alertFor()` says the user's switches
+ * allow it. A payload that does carry alert text is left alone - the OS has
+ * already shown it and a local notification would double it up. Silencing by
+ * time of day is not done here at all: that is the phone's Focus mode.
  */
 import { Capacitor } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
@@ -61,7 +60,7 @@ export interface PushHandlers {
   onReceived(n: PushIncoming): void;
   /**
    * Notification text for a silent push, or null when the device's own
-   * filtering (per-severity switches, quiet hours) says to stay quiet. The
+   * filtering (the per-severity switches) says to stay quiet. The
    * store answers this from data/notifyFilter, the same rule as the in-app
    * banner, so a switched-off severity never reaches the lock screen either.
    */
@@ -83,16 +82,15 @@ export interface PushHandlers {
 }
 
 /**
- * The severity switches and quiet hours sent to the relay, which applies them
- * server-side before it pushes anything. The shape is validated by
- * parseDevicePrefs() in services/push-relay/src/notifyFilter.ts; the rules
- * themselves are pinned by test-vectors/notify-filter.cases.json.
+ * The severity switches sent to the relay, which applies them server-side
+ * before it pushes anything. The shape is validated by parseDevicePrefs() in
+ * services/push-relay/src/notifyFilter.ts; the rule itself is pinned by
+ * test-vectors/notify-filter.cases.json. Nothing time-based travels here:
+ * silencing by time of day is the phone's Focus mode, which iOS applies to
+ * every notification the relay sends.
  */
 export interface PushPrefs {
   notif: Record<string, boolean>;
-  quietHours: { start: string; end: string };
-  /** Minutes to add to UTC for this device's local time; quiet hours are local. */
-  utcOffsetMinutes: number;
 }
 
 export type StopPush = () => Promise<void>;

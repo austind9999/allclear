@@ -42,8 +42,8 @@ export type Senders = Partial<Record<Platform, PushSender>>;
  *
  * `visibleAlerts: false` (the default) sends a **silent** payload: no alert
  * text, no sound, nothing the OS can draw. The app wakes, runs its own
- * per-severity and quiet-hours filter and raises the notification itself, which
- * is the only way those device-side preferences can suppress anything.
+ * per-severity filter and raises the notification itself, which is the only
+ * way that device-side preference can suppress anything.
  *
  * `visibleAlerts: true` puts the text back in the payload so the OS draws it
  * without waking the app - guaranteed delivery, but the device-side filter can

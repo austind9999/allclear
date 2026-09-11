@@ -3,8 +3,8 @@
  *
  *  - **silent by default**: `apns-push-type: background`, `content-available: 1`,
  *    priority 5 (APNs rejects a higher priority on a background push) and no
- *    alert, sound or badge. The OS draws nothing, so the app's quiet hours and
- *    per-severity switches decide whether anything appears at all; the text
+ *    alert, sound or badge. The OS draws nothing, so the app's per-severity
+ *    switches decide whether anything appears at all; the text
  *    travels in `data.subject` / `data.message` for the app to re-raise.
  *  - `RELAY_VISIBLE_ALERTS=true` restores the old visible alert: `apns-push-type:
  *    alert`, priority 10, an aps alert body, sound `default` and an

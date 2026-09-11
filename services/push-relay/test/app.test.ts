@@ -230,6 +230,15 @@ describe('POST /notify - authentication', () => {
     expect(t.ios.calls).toHaveLength(0);
   });
 
+  it('checks the secret before validating the body, so the schema cannot be probed without it', async () => {
+    const t = open();
+    // Missing every required field. With the secret this would be a 400 that
+    // names the first missing one; without it, it must be a 401 and nothing else.
+    const res = await t.app.inject({ method: 'POST', url: '/notify', payload: { eventid: '1' } });
+    expect(res.statusCode).toBe(401);
+    expect(res.json().error).toBe('unauthorized');
+  });
+
   it('rate-limits with 429 and a retry-after header', async () => {
     let now = 1_000_000;
     const t = open({ notifyLimiter: new TokenBucketLimiter(2, 60_000, () => now) });

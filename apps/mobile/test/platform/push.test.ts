@@ -76,7 +76,7 @@ const {
 } = await import('@/platform/push');
 const { createAppStore } = await import('@/store/createStore');
 type AppStoreApi = import('@/store/createStore').AppStoreApi;
-const { NOW, fakeClient } = await import('../store/fakeClient');
+const { fakeClient } = await import('../store/fakeClient');
 const { testDeps } = await import('../store/testDeps');
 
 const RELAY = 'https://push.example.com';
@@ -312,8 +312,8 @@ describe('startPush', () => {
 
 /**
  * The receiving side, wired the way the app wires it: the real store hands
- * platform/push its own `alertFor` (data/notifyFilter - per-severity switches
- * and quiet hours) and its own `onOpen`, so a payload from the relay travels
+ * platform/push its own `alertFor` (data/notifyFilter - the per-severity
+ * switches) and its own `onOpen`, so a payload from the relay travels
  * through exactly the code a device runs. The relay sends a silent push and
  * carries the alert text in `data.subject` / `data.message`
  * (services/push-relay/src/senders/types.ts), so the app is the only thing that
@@ -321,12 +321,6 @@ describe('startPush', () => {
  */
 describe('startPush - a relay payload through the real store', () => {
   let store: AppStoreApi;
-
-  /** A quiet window that certainly contains - or certainly excludes - the fake clock. */
-  const hh = (h: number): string => `${String(((h % 24) + 24) % 24).padStart(2, '0')}:00`;
-  const localHour = new Date(NOW * 1000).getHours();
-  const quietNow = { start: hh(localHour), end: hh(localHour + 2) };
-  const quietLater = { start: hh(localHour + 1), end: hh(localHour + 2) };
 
   /** Drain every pending microtask, including the store's fire-and-forget startPush. */
   const drain = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -369,9 +363,8 @@ describe('startPush - a relay payload through the real store', () => {
     await store.getState().signOut();
   });
 
-  it('a Disaster payload still notifies during quiet hours, on the Disaster channel', async () => {
+  it('a Disaster payload notifies on the Disaster channel', async () => {
     await signIn();
-    store.getState().setPrefs({ quietHours: quietNow });
 
     listeners.get('pushNotificationReceived')?.(relayPush('5'));
     await drain();
@@ -389,8 +382,7 @@ describe('startPush - a relay payload through the real store', () => {
 
   it('a Warning payload stays silent while the Warning switch is off', async () => {
     await signIn();
-    // Warning is off by default, and the quiet window is not even open.
-    store.getState().setPrefs({ quietHours: quietLater });
+    // Warning is off by default.
     expect(store.getState().prefs.notif.warning).toBe(false);
 
     listeners.get('pushNotificationReceived')?.(relayPush('2'));
@@ -410,18 +402,18 @@ describe('startPush - a relay payload through the real store', () => {
     });
   });
 
-  it('quiet hours silence High, which rings again once they are over', async () => {
+  it('a High payload notifies on the High channel, and its own switch silences it', async () => {
     await signIn();
-    store.getState().setPrefs({ quietHours: quietNow });
-    listeners.get('pushNotificationReceived')?.(relayPush('4'));
-    await drain();
-    expect(scheduled).toEqual([]);
-
-    store.getState().setPrefs({ quietHours: quietLater });
     listeners.get('pushNotificationReceived')?.(relayPush('4'));
     await drain();
     expect(scheduled).toHaveLength(1);
     expect(scheduled[0]).toMatchObject({ title: 'High \u2014 KXYZ', channelId: 'allclear-high' });
+
+    // Off means off at any hour; there is no quiet window to wait out.
+    store.getState().toggleNotif('high');
+    listeners.get('pushNotificationReceived')?.(relayPush('4'));
+    await drain();
+    expect(scheduled).toHaveLength(1);
   });
 
   it('tapping the notification opens the problem on the Problems tab', async () => {
@@ -443,7 +435,6 @@ describe('startPush - a relay payload through the real store', () => {
 
   it('tapping a notification the app raised itself lands in the same place', async () => {
     await signIn();
-    store.getState().setPrefs({ quietHours: quietLater });
     listeners.get('pushNotificationReceived')?.(relayPush('5'));
     await drain();
     const raised = scheduled[0];

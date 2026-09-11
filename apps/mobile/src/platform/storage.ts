@@ -149,14 +149,11 @@ function toKinds(v: unknown): KindRule[] | null {
   return rules;
 }
 
-const isHHMM = (v: unknown): v is string => typeof v === 'string' && /^\d{1,2}:\d{2}$/.test(v);
-
 /** Merge stored prefs over the defaults so new keys pick up their default. */
 export function toPrefs(v: unknown): Prefs {
   const out: Prefs = {
     ...DEFAULT_PREFS,
     notif: { ...DEFAULT_PREFS.notif },
-    quietHours: { ...DEFAULT_PREFS.quietHours },
   };
   if (!isRecord(v)) return out;
   if (isRecord(v.notif)) {
@@ -165,10 +162,9 @@ export function toPrefs(v: unknown): Prefs {
       if (typeof val === 'boolean') out.notif[k] = val;
     }
   }
-  if (isRecord(v.quietHours)) {
-    if (isHHMM(v.quietHours.start)) out.quietHours.start = v.quietHours.start;
-    if (isHHMM(v.quietHours.end)) out.quietHours.end = v.quietHours.end;
-  }
+  // A `quietHours` block written by an older build may still be in storage.
+  // It is simply not copied over: silencing by time of day is the phone's
+  // Focus mode now, not an app setting.
   if (typeof v.pollSeconds === 'number' && v.pollSeconds >= 5) out.pollSeconds = v.pollSeconds;
   if (typeof v.hostsPollSeconds === 'number' && v.hostsPollSeconds >= 30) {
     out.hostsPollSeconds = v.hostsPollSeconds;

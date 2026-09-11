@@ -48,7 +48,7 @@ interface RegisterBody {
   platform: Platform;
   zabbixServer: string;
   sessionid: string;
-  /** The device's severity switches and quiet hours; optional. */
+  /** The device's severity switches; optional. */
   prefs?: unknown;
 }
 
@@ -277,6 +277,14 @@ export function buildApp(options: AppOptions): FastifyInstance {
     },
   );
 
+  /**
+   * Attached to /notify as an onRequest hook, not a preHandler. Fastify runs
+   * body validation between the two, and a validation error names the missing
+   * field, so with preHandler an unauthenticated caller could enumerate the
+   * schema one 400 at a time - and those requests never reached the attempt
+   * limiter below. onRequest runs before the body is even parsed; only the
+   * header is read here.
+   */
   const requireSecret = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
     // Charged before the comparison, so someone guessing the secret is capped
     // whatever they send; refunded below when the secret turns out to be right,
@@ -312,7 +320,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
 
   app.post<{ Body: NotifyBody }>(
     '/notify',
-    { schema: notifySchema, preHandler: requireSecret },
+    { schema: notifySchema, onRequest: requireSecret },
     async (request, reply) => {
       const body = request.body;
       const severity = parseSeverity(body.severity);

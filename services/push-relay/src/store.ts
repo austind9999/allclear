@@ -32,7 +32,7 @@ export interface DeviceRecord {
   /** ISO-8601; refreshed on every successful re-registration. */
   lastSeenAt: string;
   /**
-   * The severity switches and quiet hours this device set in the app. Absent
+   * The severity switches this device set in the app. Absent
    * for devices registered before preference sync existed, and for any payload
    * the relay could not parse; the notifier treats absent as "notify for
    * everything", which is what those devices already expect.

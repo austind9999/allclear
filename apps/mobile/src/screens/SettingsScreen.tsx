@@ -10,7 +10,7 @@ import { Avatar, Chevron, Dot, Kicker, Seg, SevMark, SwitchRow } from '@/compone
 import { APP_NAME, APP_VERSION } from '@/config';
 import { clockHM, initials, serializeBoards } from '@/model';
 import { SEV_KEY_LABEL, severityVar, statusVar } from '@/model/severity';
-import { SEVERITY_KEYS, type SeverityKey } from '@/model/types';
+import { SEVERITY_KEYS } from '@/model/types';
 import { useStore } from '@/store';
 import { EXAMPLE_BOARDS } from '@/store/deps';
 import { useDerived } from '@/store/hooks';
@@ -18,14 +18,12 @@ import type { DemoScenario } from '@/store/types';
 import { hostLabel, roleLabel } from './SignInScreen';
 import '@/styles/settings.css';
 
-/** Delivery rule shown next to each severity switch while it is on. */
-const NOTIF_RULE: Record<SeverityKey, string> = {
-  disaster: 'Always · rings through quiet hours',
-  high: 'Always',
-  average: 'Business hours',
-  warning: 'In-app only',
-  info: 'In-app only',
-};
+/**
+ * Shown next to a severity switch while it is on. There is one rule - a switch
+ * that is on pushes - and silencing by time of day is the phone's Focus mode,
+ * so no severity claims to ring through anything here.
+ */
+const NOTIF_RULE = 'Push · Focus applies';
 
 const DEMO_OPTIONS: { key: DemoScenario; label: string }[] = [
   { key: 'all-clear', label: 'All clear' },
@@ -99,11 +97,6 @@ export default function SettingsScreen() {
   const importBoards = useStore((s) => s.importBoards);
   const showToast = useStore((s) => s.showToast);
   const toggleNotif = useStore((s) => s.toggleNotif);
-  const setPrefs = useStore((s) => s.setPrefs);
-  // start === end is how both filters read "no quiet window" (see
-  // data/notifyFilter.ts and the relay's copy), so the switch writes that
-  // rather than adding a flag the relay would also have to learn.
-  const quietOn = prefs.quietHours.start !== prefs.quietHours.end;
   const previewNotification = useStore((s) => s.previewNotification);
   const setDemoScenario = useStore((s) => s.setDemoScenario);
   const kinds = useStore((s) => s.kinds);
@@ -381,55 +374,15 @@ export default function SettingsScreen() {
               onChange={() => toggleNotif(key)}
               label={SEV_KEY_LABEL[key]}
               lead={<SevMark color={severityVar(key)} />}
-              right={<span className="meta">{on ? NOTIF_RULE[key] : 'Off'}</span>}
+              right={<span className="meta">{on ? NOTIF_RULE : 'Off'}</span>}
             />
           );
         })}
-        <SwitchRow
-          on={quietOn}
-          onChange={(next) =>
-            setPrefs({
-              quietHours: next
-                ? { start: '22:00', end: '07:00' }
-                : { start: prefs.quietHours.start, end: prefs.quietHours.start },
-            })
-          }
-          label="Quiet hours"
-          hint={
-            quietOn
-              ? 'Lower severities stay silent in this window · Disaster still rings'
-              : 'Off · every severity you have switched on notifies at any hour'
-          }
-          minHeight={52}
-        />
-        {quietOn ? (
-          <div className="settings-quiet">
-            <label className="settings-quiet__field">
-              <span>From</span>
-              <input
-                type="time"
-                className="input settings-quiet__time"
-                value={prefs.quietHours.start}
-                aria-label="Quiet hours start"
-                onChange={(e) =>
-                  setPrefs({ quietHours: { ...prefs.quietHours, start: e.target.value } })
-                }
-              />
-            </label>
-            <label className="settings-quiet__field">
-              <span>To</span>
-              <input
-                type="time"
-                className="input settings-quiet__time"
-                value={prefs.quietHours.end}
-                aria-label="Quiet hours end"
-                onChange={(e) =>
-                  setPrefs({ quietHours: { ...prefs.quietHours, end: e.target.value } })
-                }
-              />
-            </label>
-          </div>
-        ) : null}
+        <p className="settings-note">
+          Silencing follows the Focus mode on your iPhone. There are no in-app quiet hours: a
+          severity that is switched on pushes at any hour, and Focus decides whether the phone
+          sounds.
+        </p>
         <button
           type="button"
           className="btn btn-ghost settings-preview"

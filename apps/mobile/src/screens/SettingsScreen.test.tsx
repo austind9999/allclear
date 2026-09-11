@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import type { Session, Severity } from '@allclear/zabbix-client';
 import { serializeBoards } from '@/model';
 import type { Board, BoardView, Derived, HostView } from '@/model/types';
-import { DEFAULT_PREFS } from '@/model/types';
 import type * as Model from '@/model';
 import { useStore } from '@/store';
 import { EXAMPLE_BOARDS } from '@/store/deps';
@@ -274,7 +273,7 @@ describe('SettingsScreen', () => {
     expect(disaster.getAttribute('aria-checked')).toBe('true');
     // the visual track is styled off data-on, so it must track the state
     expect(disaster.querySelector('.switch')?.getAttribute('data-on')).toBe('true');
-    expect(disaster.textContent).toContain('Always · rings through quiet hours');
+    expect(disaster.textContent).toContain('Push · Focus applies');
     fireEvent.click(disaster);
     expect(toggleNotif).toHaveBeenCalledWith('disaster');
 
@@ -300,53 +299,15 @@ describe('SettingsScreen', () => {
     expect(previewNotification).toHaveBeenCalledTimes(1);
   });
 
-  describe('quiet hours', () => {
-    it('edits each end of the window', () => {
-      const setPrefs = vi.fn();
-      useStore.setState({ setPrefs });
-      render(<SettingsScreen />);
+  it('has no quiet-hours controls, and says Focus mode is what silences it', () => {
+    render(<SettingsScreen />);
 
-      const start = screen.getByLabelText('Quiet hours start') as HTMLInputElement;
-      const end = screen.getByLabelText('Quiet hours end') as HTMLInputElement;
-      expect(start.value).toBe('22:00');
-      expect(end.value).toBe('07:00');
-
-      fireEvent.change(start, { target: { value: '23:30' } });
-      expect(setPrefs).toHaveBeenLastCalledWith({
-        quietHours: { start: '23:30', end: '07:00' },
-      });
-
-      fireEvent.change(end, { target: { value: '06:00' } });
-      expect(setPrefs).toHaveBeenLastCalledWith({
-        quietHours: { start: '22:00', end: '06:00' },
-      });
-    });
-
-    it('switching off collapses the window, which is how both filters read "no quiet hours"', () => {
-      const setPrefs = vi.fn();
-      useStore.setState({ setPrefs });
-      render(<SettingsScreen />);
-
-      fireEvent.click(screen.getByRole('switch', { name: /^Quiet hours/ }));
-      expect(setPrefs).toHaveBeenLastCalledWith({
-        quietHours: { start: '22:00', end: '22:00' },
-      });
-    });
-
-    it('hides the time fields when the window is collapsed, and offers a default back', () => {
-      const setPrefs = vi.fn();
-      useStore.setState({
-        setPrefs,
-        prefs: { ...DEFAULT_PREFS, quietHours: { start: '09:00', end: '09:00' } },
-      });
-      render(<SettingsScreen />);
-
-      expect(screen.queryByLabelText('Quiet hours start')).toBeNull();
-      fireEvent.click(screen.getByRole('switch', { name: /^Quiet hours/ }));
-      expect(setPrefs).toHaveBeenLastCalledWith({
-        quietHours: { start: '22:00', end: '07:00' },
-      });
-    });
+    // The window used to live here as a switch and two time fields. Silencing
+    // by time of day is the phone's Focus mode now, so none of that renders.
+    expect(screen.queryByRole('switch', { name: /^Quiet hours/ })).toBeNull();
+    expect(screen.queryByLabelText('Quiet hours start')).toBeNull();
+    expect(screen.queryByLabelText('Quiet hours end')).toBeNull();
+    expect(screen.getByText(/Silencing follows the Focus mode on your iPhone/)).toBeTruthy();
   });
 
   it('describes the source: version, counts, connection and poll interval', () => {

@@ -86,7 +86,6 @@ export type HeadlineTone = 'ok' | 'degraded' | 'down';
 
 export interface Prefs {
   notif: Record<SeverityKey, boolean>;
-  quietHours: { start: string; end: string };
   /** problem.get cadence while foregrounded */
   pollSeconds: number;
   /** host.get cadence */
@@ -95,7 +94,6 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = {
   notif: { disaster: true, high: true, average: true, warning: false, info: false },
-  quietHours: { start: '22:00', end: '07:00' },
   pollSeconds: 30,
   hostsPollSeconds: 300,
 };

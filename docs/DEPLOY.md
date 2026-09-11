@@ -176,12 +176,12 @@ same bundle id.
 
 **Capabilities.** Add these with the `+ Capability` button:
 
-| Capability                    | Setting                                                  |
-| ----------------------------- | -------------------------------------------------------- |
-| Push Notifications            | on                                                       |
-| Background Modes              | tick **Remote notifications**                            |
-| Time Sensitive Notifications  | on - lets High/Disaster pushes break through Focus modes |
-| Critical Alerts (entitlement) | see below - only after Apple grants it                   |
+| Capability                    | Setting                                                                                                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Push Notifications            | on                                                                                                                                                           |
+| Background Modes              | tick **Remote notifications**                                                                                                                                |
+| Time Sensitive Notifications  | **off**, deliberately - the build ships without it, so iOS applies Focus to every Allclear push. Turn it on only if High/Disaster should break through Focus |
+| Critical Alerts (entitlement) | see below - only after Apple grants it                                                                                                                       |
 
 **Critical Alerts.** Critical alerts ring at full volume even in silent mode and need an entitlement
 Apple grants per app. Request it through the _Critical Alerts Notifications Entitlement_ form in your
@@ -190,7 +190,8 @@ on-call, safety-of-broadcast use case. When granted, add
 `com.apple.developer.usernotifications.critical-alerts` to `App/App.entitlements`, regenerate the
 provisioning profile, and set `APNS_CRITICAL=true` **and** `RELAY_VISIBLE_ALERTS=true` on the relay
 (a critical alert has to be a visible push - see 4.1.1). Without the entitlement the relay sends
-Disaster as a time-sensitive notification instead; nothing else changes.
+Disaster with the `time-sensitive` interruption level, which iOS downgrades to `active` unless the
+build also carries Time Sensitive Notifications (it does not); nothing else changes.
 
 **Info.plist.** Add the Face ID usage string, or the app will crash on the first biometric prompt:
 
@@ -332,25 +333,25 @@ Routes:
 
 ### 4.1 Environment variables
 
-| Variable                   | Required    | Default               | Meaning                                                                                                                                                                                                                                      |
-| -------------------------- | ----------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ALLCLEAR_WEBHOOK_SECRET`  | yes         | -                     | Shared secret (at least 16 characters; `openssl rand -hex 32`). The same value goes into the Zabbix `{$ALLCLEAR.SECRET}` macro.                                                                                                              |
-| `PORT`                     | no          | `8080`                | Listen port                                                                                                                                                                                                                                  |
-| `HOST`                     | no          | `0.0.0.0`             | Listen address                                                                                                                                                                                                                               |
-| `ALLOWED_ZABBIX_SERVERS`   | no          | any                   | Comma-separated list of Zabbix origins devices may register for, e.g. `https://zabbix.example.com`. Strongly recommended.                                                                                                                    |
-| `ALLOW_HTTP_ZABBIX`        | no          | `false`               | Permit `http://` Zabbix servers (lab only - session ids travel in clear)                                                                                                                                                                     |
-| `STORE_PATH`               | no          | `./data/devices.json` | Where device registrations are kept (JSON file; mount a volume)                                                                                                                                                                              |
-| `RELAY_VISIBLE_ALERTS`     | no          | `false`               | `false`: silent, data-only pushes the app re-raises after applying quiet hours and the per-severity switches. `true`: alerts the OS draws itself - delivered even when the app is force-quit, but not suppressible on the device. See 4.1.1. |
-| `LOG_LEVEL`                | no          | `info`                | `fatal` `error` `warn` `info` `debug` `trace` `silent`                                                                                                                                                                                       |
-| `LOG_PRETTY`               | no          | on unless production  | Human-readable logs                                                                                                                                                                                                                          |
-| `NODE_ENV`                 | no          | `development`         | Set `production` in deployments                                                                                                                                                                                                              |
-| `APNS_KEY_PATH`            | for iOS     | -                     | Path to the `.p8` key from section 2.3                                                                                                                                                                                                       |
-| `APNS_KEY_ID`              | for iOS     | -                     | The key's 10-character id                                                                                                                                                                                                                    |
-| `APNS_TEAM_ID`             | for iOS     | -                     | Your Apple Team ID                                                                                                                                                                                                                           |
-| `APNS_BUNDLE_ID`           | for iOS     | -                     | The app's bundle id (APNs topic)                                                                                                                                                                                                             |
-| `APNS_PRODUCTION`          | no          | `true`                | `false` targets the APNs sandbox (Xcode debug builds)                                                                                                                                                                                        |
-| `APNS_CRITICAL`            | no          | `false`               | Send Disaster as a critical alert (needs the entitlement)                                                                                                                                                                                    |
-| `FCM_SERVICE_ACCOUNT_PATH` | for Android | -                     | Path to the Firebase service-account JSON from section 2.4                                                                                                                                                                                   |
+| Variable                   | Required    | Default               | Meaning                                                                                                                                                                                                                                                                              |
+| -------------------------- | ----------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ALLCLEAR_WEBHOOK_SECRET`  | yes         | -                     | Shared secret (at least 16 characters; `openssl rand -hex 32`). The same value goes into the Zabbix `{$ALLCLEAR.SECRET}` macro.                                                                                                                                                      |
+| `PORT`                     | no          | `8080`                | Listen port                                                                                                                                                                                                                                                                          |
+| `HOST`                     | no          | `0.0.0.0`             | Listen address                                                                                                                                                                                                                                                                       |
+| `ALLOWED_ZABBIX_SERVERS`   | no          | any                   | Comma-separated list of Zabbix origins devices may register for, e.g. `https://zabbix.example.com`. Strongly recommended.                                                                                                                                                            |
+| `ALLOW_HTTP_ZABBIX`        | no          | `false`               | Permit `http://` Zabbix servers (lab only - session ids travel in clear)                                                                                                                                                                                                             |
+| `STORE_PATH`               | no          | `./data/devices.json` | Where device registrations are kept (JSON file; mount a volume)                                                                                                                                                                                                                      |
+| `RELAY_VISIBLE_ALERTS`     | no          | `false`               | `false`: silent, data-only pushes the app re-raises after applying the per-severity switches - never delivered on iOS. `true`: alerts the OS draws itself, with the switches applied by the relay before sending - delivered even when the app is force-quit. Set `true`. See 4.1.1. |
+| `LOG_LEVEL`                | no          | `info`                | `fatal` `error` `warn` `info` `debug` `trace` `silent`                                                                                                                                                                                                                               |
+| `LOG_PRETTY`               | no          | on unless production  | Human-readable logs                                                                                                                                                                                                                                                                  |
+| `NODE_ENV`                 | no          | `development`         | Set `production` in deployments                                                                                                                                                                                                                                                      |
+| `APNS_KEY_PATH`            | for iOS     | -                     | Path to the `.p8` key from section 2.3                                                                                                                                                                                                                                               |
+| `APNS_KEY_ID`              | for iOS     | -                     | The key's 10-character id                                                                                                                                                                                                                                                            |
+| `APNS_TEAM_ID`             | for iOS     | -                     | Your Apple Team ID                                                                                                                                                                                                                                                                   |
+| `APNS_BUNDLE_ID`           | for iOS     | -                     | The app's bundle id (APNs topic)                                                                                                                                                                                                                                                     |
+| `APNS_PRODUCTION`          | no          | `true`                | `false` targets the APNs sandbox (Xcode debug builds)                                                                                                                                                                                                                                |
+| `APNS_CRITICAL`            | no          | `false`               | Send Disaster as a critical alert (needs the entitlement)                                                                                                                                                                                                                            |
+| `FCM_SERVICE_ACCOUNT_PATH` | for Android | -                     | Path to the Firebase service-account JSON from section 2.4                                                                                                                                                                                                                           |
 
 If the APNs or FCM variables are missing, that platform is disabled with a warning at start-up;
 everything else keeps working. Any _invalid_ value fails start-up with a list of every problem.
@@ -380,13 +381,13 @@ The cost, honestly:
 
 **`RELAY_VISIBLE_ALERTS=true`.** The relay puts the text back in the payload and the OS draws the
 notification without waking the app: delivery no longer depends on the app running, and Critical
-Alerts work. In exchange, quiet hours and the per-severity switches stop suppressing the
-notification - they still gate the in-app banner - and users silence Allclear with an iOS Focus
-mode or by turning its Android notification channel down.
+Alerts work. The per-severity switches still apply - the relay evaluates them itself before it
+sends - and silencing by time of day is the phone's Focus mode (or, on Android, the notification
+channel). There is no in-app quiet-hours setting to disagree with either.
 
-Pick `true` for an on-call rotation where a missed page is worse than a page at 03:00, `false`
-where the quiet-hours promise in Settings has to be true. The relay logs which mode it is in at
-start-up (`alerts: "silent"` or `"visible"`) and warns when visible alerts are on. Full detail:
+Set `true`. iOS never delivers the silent form to the app, so `false` means no iOS notifications
+at all. The relay logs which mode it is in at start-up (`alerts: "silent"` or `"visible"`) and
+warns when visible alerts are on. Full detail:
 [`services/push-relay/README.md` section 4.2](../services/push-relay/README.md#42-silent-pushes-and-the-delivery-trade-off).
 
 ### 4.2 Docker
@@ -492,8 +493,8 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://push.example.com/notify
 Then use **Test** on the **Allclear push** media type in Zabbix, or _Settings → Push notifications →
 Preview a notification_ in the app for the on-device part.
 
-With the default silent pushes, a test only reaches the lock screen if the tester's own quiet hours
-and severity switch allow it and the app has been opened at least once since install - so test with
+With silent pushes (Android only), a test only reaches the lock screen if the tester's own severity
+switch allows it and the app has been opened at least once since install - so test with
 the app backgrounded, not force-quit, and check the relay log says `"sent":1` before blaming the
 phone.
 

@@ -10,22 +10,15 @@ import type { Severity } from '@allclear/zabbix-client';
  * a divergence means the Settings screen is describing something the user does
  * not actually get. The relay cannot import this module (it is standalone, with
  * its own Docker build context), so the table is the contract between them.
+ *
+ * There is no clock in this table. Silencing by time of day is the phone's
+ * Focus mode, and neither copy of the filter knows what time it is.
  */
-const at = (hhmm: string): Date => {
-  const [h, m] = hhmm.split(':').map(Number);
-  const d = new Date(2026, 2, 5, h, m, 0, 0);
-  return d;
-};
-
 describe('shared truth table (must match services/push-relay/src/notifyFilter.ts)', () => {
   for (const c of cases.cases) {
     it(c.why, () => {
-      const prefs = { ...DEFAULT_PREFS, notif: c.notif, quietHours: c.quietHours };
-      // The relay derives this from the event status; the app is told it.
-      const ringsThrough = c.status === 'PROBLEM';
-      expect(shouldNotify(prefs, c.severity as Severity, at(c.time), ringsThrough)).toBe(
-        c.expected,
-      );
+      const prefs = { ...DEFAULT_PREFS, notif: c.notif };
+      expect(shouldNotify(prefs, c.severity as Severity)).toBe(c.expected);
     });
   }
 });

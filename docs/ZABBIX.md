@@ -172,7 +172,7 @@ secret.
 
 Users → the user → _Media_ → _Add_: type **Allclear push**, _Send to_ = the user's Zabbix
 **username** (exactly as they sign in with), _Use if severity_ as you like - the phone applies its
-own per-severity switches and quiet hours on top. The username is the only thing the relay uses to
+own per-severity switches on top (silencing by time of day is the phone's Focus mode). The username is the only thing the relay uses to
 find that user's devices, so "Send to" must not be an email address or a display name.
 
 ### 3. Create the action
@@ -272,8 +272,8 @@ it on the trigger or the template, or let the trigger resolve on its own.
    `ALLOWED_ZABBIX_SERVERS` or the session could not be verified against it).
 4. On iOS a debug build talks to the APNs **sandbox** - run the relay with `APNS_PRODUCTION=false`
    for it, and `true` for TestFlight and store builds.
-5. Quiet hours or a per-severity switch on the phone may be filtering the notification locally;
-   the Settings screen shows what is active.
+5. A per-severity switch on the phone may be filtering the notification, or the phone is in a
+   Focus mode; the Settings screen shows which switches are on.
 
 **Numbers differ from the frontend.**
 Allclear excludes suppressed problems and hosts in maintenance from every count and status, and

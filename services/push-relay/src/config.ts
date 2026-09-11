@@ -41,10 +41,11 @@ export interface RelayConfig {
   prettyLogs: boolean;
   /**
    * Send a payload the OS draws by itself instead of a silent one the app
-   * re-raises. Default false: silent pushes are what makes the device's quiet
-   * hours and per-severity switches able to suppress a notification at all.
-   * Set true when guaranteed delivery matters more than those preferences -
-   * see README.md section 4 for the trade-off.
+   * re-raises. Default false: silent pushes are what lets the device's own
+   * per-severity switches suppress a notification at all. Set true when
+   * guaranteed delivery matters more - the relay then applies the switches
+   * itself before sending, and silencing by time of day is the phone's Focus
+   * mode. See README.md section 4 for the trade-off.
    */
   visibleAlerts: boolean;
   apns: ApnsConfig | null;
@@ -239,7 +240,7 @@ export function loadConfig(env: Env = process.env): LoadedConfig {
 
   if (visibleAlerts) {
     warnings.push(
-      'RELAY_VISIBLE_ALERTS=true: pushes carry alert text the OS draws before the app runs, so the in-app quiet hours and per-severity switches can no longer suppress them.',
+      'RELAY_VISIBLE_ALERTS=true: pushes carry alert text the OS draws before the app runs. The per-severity switches are applied here before sending; silencing by time of day is the Focus mode on the phone.',
     );
   }
 

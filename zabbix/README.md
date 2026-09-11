@@ -84,7 +84,7 @@ _Administration → Users_ (6.x) or _Users → Users_ (7.x) → the user → **M
 - **Send to**: the user's Zabbix **username**, exactly as they sign in (`ada.dawson`, not an email
   address or display name). This is the only thing the relay matches on.
 - **When active** and **Use if severity**: as you like. The phone applies its own per-severity
-  switches and quiet hours on top, so most teams leave all severities ticked here.
+  switches on top (and Focus mode handles time of day), so most teams leave all severities ticked here.
 
 Zabbix only notifies a user about hosts that user can **read**. If a user's groups have no
 permission on the host that raised the problem, no webhook runs for them, whatever the action says.

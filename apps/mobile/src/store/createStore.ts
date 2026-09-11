@@ -366,15 +366,9 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       }
       pushToast({ text: failedText, action: { label: 'Retry', run: () => void retry() } });
     };
-    /**
-     * What the relay needs to apply this device's filtering server-side. The
-     * offset is read fresh each time so a daylight-saving change is picked up
-     * the next time preferences sync.
-     */
+    /** What the relay needs to apply this device's filtering server-side. */
     const currentPushPrefs = (): PushPrefs => ({
       notif: { ...get().prefs.notif },
-      quietHours: { ...get().prefs.quietHours },
-      utcOffsetMinutes: -new Date().getTimezoneOffset(),
     });
 
     /**
@@ -509,21 +503,19 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
 
     // ───────────── push ─────────────
     /**
-     * The one device-side notification decision: per-severity switches and
-     * quiet hours (data/notifyFilter). Returns the banner to show, or null when
-     * this push must stay silent. platform/push uses it for the OS notification
-     * too, so a switched-off severity never reaches the lock screen either.
+     * The one device-side notification decision: the per-severity switches
+     * (data/notifyFilter). Returns the banner to show, or null when this push
+     * must stay silent. platform/push uses it for the OS notification too, so a
+     * switched-off severity never reaches the lock screen either. Whether the
+     * phone sounds for it is the phone's Focus mode, not a decision made here.
      *
      * A `RESOLVED` payload is worded and coloured as a recovery instead of
      * repeating the severity of the problem that just cleared.
      */
     const pushBanner = (n: PushIncoming): Banner | null => {
       if (n.severity === null) return null;
-      // A recovery is not a page: it never rings through quiet hours, whatever
-      // the severity of the problem that just cleared.
       const resolved = n.status === 'RESOLVED';
-      if (!shouldNotify(get().prefs, n.severity, new Date(deps.now() * 1000), !resolved))
-        return null;
+      if (!shouldNotify(get().prefs, n.severity)) return null;
       const host = n.hostname
         ? get().hosts.find((h) => h.name === n.hostname || h.host === n.hostname)
         : undefined;

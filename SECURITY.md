@@ -46,13 +46,13 @@ Zabbix permissions are the security boundary. The app cannot escalate them.
 
 - Stores: device tokens, the Zabbix server origin and username each token belongs to, a **hash**
   of the session id used to verify the registration, and each device's notification preferences -
-  its per-severity switches, quiet-hours window and UTC offset. It never stores passwords or
-  problem contents.
+  its per-severity switches. It never stores passwords or problem contents. Nothing time-based is
+  kept: silencing by time of day is the phone's Focus mode, which the relay never sees.
 - The preferences are held so the relay can apply them **before** it sends, which is what makes
   the app's Settings screen truthful on iOS: silent push is unavailable there
   (`@capacitor/push-notifications` does not support it), so the device cannot filter for itself.
-  The trade-off is that a user's quiet hours and severity choices leave the phone and sit on the
-  relay, associated with their Zabbix username. Devices registered before this existed send no
+  The trade-off is that a user's severity choices leave the phone and sit on the relay,
+  associated with their Zabbix username. Devices registered before this existed send no
   preferences and are not filtered.
 - Verifies each registration against the user's own Zabbix server (`user.checkAuthentication`),
   so it has no accounts of its own. `ALLOWED_ZABBIX_SERVERS` restricts which servers it accepts.

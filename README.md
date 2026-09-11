@@ -111,8 +111,8 @@ data**. The capture recipe and the no-organisation-data rule for screenshots are
   **One board per host group** (undoable) and **Export / Import JSON**.
 - **Device kinds**: the classification rules with the hosts each one claims, **Reset to defaults**
   and **Export / Import JSON** - the broadcast vocabulary is a default, not a hard-code.
-- **Push notifications**: a switch per severity, "Escalate unacknowledged Disaster after 10 min",
-  quiet hours, and a notification preview.
+- **Push notifications**: a switch per severity and a notification preview. There are no in-app
+  quiet hours: silencing by time of day is the phone's Focus mode.
 - **Source**: Zabbix version, host and group counts, session note ("your own Zabbix permissions
   apply · token in the device keychain"), poll interval.
 
@@ -215,17 +215,17 @@ Zabbix cannot reach APNs or FCM, so an optional relay does. After sign-in the ap
 device token with the relay together with the Zabbix server it belongs to; the relay verifies the
 session against **that** server, so it has no accounts of its own. A Zabbix **webhook media type**
 (`zabbix/allclear-media-type.yaml`) posts problem events to the relay with a per-deployment secret,
-and the relay forwards them to APNs or FCM. Each device uploads its quiet hours and per-severity
-switches when it registers, and the relay applies them **before** it sends, so a switched-off
-severity or a quiet-hours window means no push is generated at all. Filtering used to run on the
-phone from a silent push, but `@capacitor/push-notifications` cannot receive one on iOS, so the
-preferences were never consulted there; moving the decision to the relay is what makes the Settings
-screen true on the transport that actually delivers.
+and the relay forwards them to APNs or FCM. Each device uploads its per-severity switches when it
+registers, and the relay applies them **before** it sends, so a switched-off severity means no
+push is generated at all. Filtering used to run on the phone from a silent push, but
+`@capacitor/push-notifications` cannot receive one on iOS, so the preferences were never consulted
+there; moving the decision to the relay is what makes the Settings screen true on the transport
+that actually delivers. Silencing by time of day is deliberately not an app setting: the phone's
+Focus mode does that, for every notification the relay sends.
 
 The payload's `status` travels with it, so a recovery reads _"Resolved - KXYZ"_ rather than
-repeating the severity of the problem that just cleared, and it never rings through quiet hours -
-not even for Disaster. The webhook's optional `boardHint` names the board when the phone has not
-polled that host yet.
+repeating the severity of the problem that just cleared. The webhook's optional `boardHint` names
+the board when the phone has not polled that host yet.
 
 That is the honest reading of "enforced on the device", and it has a price: a silent push depends
 on the app being woken, which iOS throttles in Low Power Mode and skips entirely for an app the
@@ -248,7 +248,7 @@ Everything deployment-specific is user data, kept on the device and exportable:
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Boards       | [`config/boards.example.json`](config/boards.example.json) shows the schema; edit in-app under Settings → Boards; **Export JSON** / **Import JSON** to move between devices or keep in your own repo |
 | Device kinds | [`config/kinds.json`](config/kinds.json) - the default regex rules; editable                                                                                                                         |
-| Preferences  | Per-severity push switches, quiet hours (editable, and switchable off), poll interval - in Settings                                                                                                  |
+| Preferences  | Per-severity push switches and poll interval - in Settings. Silencing by time of day is the phone's Focus mode, not an app setting                                                                   |
 | Dev proxy    | `VITE_ZABBIX_PROXY_TARGET` (and `VITE_ZABBIX_PROXY_INSECURE`) in `apps/mobile/.env.local`                                                                                                            |
 | Proxy path   | `VITE_ZABBIX_PROXY_PATH` - the prefix your reverse proxy forwards to Zabbix in production web builds; default `/zabbix-proxy`                                                                        |
 | Relay URL    | `VITE_PUSH_RELAY_URL` - base URL of your push relay at build time; unset means no push registration                                                                                                  |

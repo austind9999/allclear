@@ -59,12 +59,10 @@ export class Notifier {
     }
 
     const all = this.store.findByRecipient(req.recipient, req.server);
-    // Apply each device's own severity switches and quiet hours. A device that
-    // has never sent preferences is not filtered, so nothing changes for it.
-    const at = new Date();
-    const devices = all.filter(
-      (d) => !d.prefs || shouldNotify(d.prefs, req.severity, req.status, at),
-    );
+    // Apply each device's own severity switches. A device that has never sent
+    // preferences is not filtered, so nothing changes for it. Time of day is
+    // not consulted: that is the phone's Focus mode.
+    const devices = all.filter((d) => !d.prefs || shouldNotify(d.prefs, req.severity));
     const suppressed = all.length - devices.length;
     if (suppressed > 0) {
       this.logger?.info(
