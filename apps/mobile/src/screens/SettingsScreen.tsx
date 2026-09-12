@@ -1,6 +1,8 @@
 /**
- * Settings tab: account, boards (-> Board editor), push notification
- * preferences, source details and, in demo mode, the scenario switch.
+ * Settings tab: account, push notification preferences (right under the
+ * account so the test button and switches are one scroll away), boards
+ * (-> Board editor), device kinds, source details and, in demo mode, the
+ * scenario switch.
  */
 import { useState } from 'react';
 import type { FormEvent } from 'react';
@@ -204,6 +206,37 @@ export default function SettingsScreen() {
         </button>
       </section>
 
+      <section className="settings-section" aria-label="Push notifications">
+        <Kicker>Push notifications</Kicker>
+        {SEVERITY_KEYS.map((key) => {
+          const on = prefs.notif[key];
+          return (
+            <SwitchRow
+              key={key}
+              on={on}
+              onChange={() => toggleNotif(key)}
+              label={SEV_KEY_LABEL[key]}
+              lead={<SevMark color={severityVar(key)} />}
+              right={<span className="meta">{on ? NOTIF_RULE : 'Off'}</span>}
+            />
+          );
+        })}
+        <p className="settings-note">
+          Silencing follows the Focus mode on your iPhone. There are no in-app quiet hours: a
+          severity that is switched on pushes at any hour, and Focus decides whether the phone
+          sounds. The button below sends a real push to this phone through the relay, at the highest
+          severity you have switched on; on the web it shows an in-app preview.
+        </p>
+        <button
+          type="button"
+          className="btn btn-ghost settings-preview"
+          onClick={previewNotification}
+        >
+          <Bell size={16} weight="fill" aria-hidden />
+          Send a test notification
+        </button>
+      </section>
+
       <section className="settings-section" aria-label="Boards">
         <Kicker right="how host groups roll up">Boards · {boards.length}</Kicker>
         {boards.map((b) => (
@@ -361,37 +394,6 @@ export default function SettingsScreen() {
             </div>
           </form>
         ) : null}
-      </section>
-
-      <section className="settings-section" aria-label="Push notifications">
-        <Kicker>Push notifications</Kicker>
-        {SEVERITY_KEYS.map((key) => {
-          const on = prefs.notif[key];
-          return (
-            <SwitchRow
-              key={key}
-              on={on}
-              onChange={() => toggleNotif(key)}
-              label={SEV_KEY_LABEL[key]}
-              lead={<SevMark color={severityVar(key)} />}
-              right={<span className="meta">{on ? NOTIF_RULE : 'Off'}</span>}
-            />
-          );
-        })}
-        <p className="settings-note">
-          Silencing follows the Focus mode on your iPhone. There are no in-app quiet hours: a
-          severity that is switched on pushes at any hour, and Focus decides whether the phone
-          sounds. The button below sends a real push to this phone through the relay, at the highest
-          severity you have switched on; on the web it shows an in-app preview.
-        </p>
-        <button
-          type="button"
-          className="btn btn-ghost settings-preview"
-          onClick={previewNotification}
-        >
-          <Bell size={16} weight="fill" aria-hidden />
-          Send a test notification
-        </button>
       </section>
 
       <section className="settings-section" aria-label="Source">

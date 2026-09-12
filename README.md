@@ -106,14 +106,14 @@ data**. The capture recipe and the no-organisation-data rule for screenshots are
 - Account card and **Sign out**. The tags read role and Zabbix version: the handoff's "LDAP" and
   on-call tags are not shown because Zabbix exposes neither an authentication source nor an on-call
   schedule through its API, and an invented tag is worse than a missing one.
+- **Push notifications**: a switch per severity and a **Send a test notification** button that
+  sends a real push to this phone through the relay (an in-app preview on the web). There are no
+  in-app quiet hours: silencing by time of day is the phone's Focus mode.
 - **Boards**: the list, a full editor (name, "Show on the On-air board", host-group chips,
   device-kind chips, optional host-name pattern, a live "27 hosts match" line), **Add board**,
   **One board per host group** (undoable) and **Export / Import JSON**.
 - **Device kinds**: the classification rules with the hosts each one claims, **Reset to defaults**
   and **Export / Import JSON** - the broadcast vocabulary is a default, not a hard-code.
-- **Push notifications**: a switch per severity and a **Send a test notification** button that
-  sends a real push to this phone through the relay (an in-app preview on the web). There are no
-  in-app quiet hours: silencing by time of day is the phone's Focus mode.
 - **Source**: Zabbix version, host and group counts, session note ("your own Zabbix permissions
   apply · token in the device keychain"), poll interval.
 
