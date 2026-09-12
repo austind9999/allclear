@@ -56,6 +56,10 @@ Zabbix permissions are the security boundary. The app cannot escalate them.
   preferences and are not filtered.
 - Verifies each registration against the user's own Zabbix server (`user.checkAuthentication`),
   so it has no accounts of its own. `ALLOWED_ZABBIX_SERVERS` restricts which servers it accepts.
+- Lets a device request a test push **to itself** (`POST /devices/:token/test`), authenticated by
+  the device token alone - the same trust as unregistering. The app never holds the webhook
+  secret, so this is the only push it can cause, and only to the phone that asked. Rate-limited
+  per token and per address; the test goes through the device's own severity switches.
 - **Passes** the alert subject and message through to Apple or Google so the phone can show them.
   By default the push is silent and that text rides in the payload's `data` for the app to render;
   with `RELAY_VISIBLE_ALERTS=true` it rides in the alert the OS draws. Either way it reaches the

@@ -92,6 +92,7 @@ export interface TestAppOptions {
   notifyLimiter?: AppOptions['notifyLimiter'];
   attemptLimiter?: AppOptions['attemptLimiter'];
   registerLimiter?: AppOptions['registerLimiter'];
+  testLimiter?: AppOptions['testLimiter'];
   dedupe?: AppOptions['dedupe'];
   now?: () => Date;
 }
@@ -122,6 +123,7 @@ export function makeApp(options: TestAppOptions = {}): TestApp {
     notifyLimiter: options.notifyLimiter,
     attemptLimiter: options.attemptLimiter,
     registerLimiter: options.registerLimiter,
+    testLimiter: options.testLimiter,
     dedupe: options.dedupe,
   });
   return { app, store, ios, android, verifier };

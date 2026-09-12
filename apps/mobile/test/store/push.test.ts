@@ -220,3 +220,99 @@ describe('device-side notification filtering', () => {
     });
   });
 });
+
+/**
+ * The Settings button. On a phone with push running it asks the relay for a
+ * REAL push to this device (POST /devices/:token/test) at the highest severity
+ * that is switched on; everywhere else it falls back to the in-app banner.
+ */
+describe('Send a test notification', () => {
+  const withRelay = async (result: { sent: number; suppressed: boolean } | null) => {
+    deps.env.pushRelayUrl = 'https://relay.example';
+    const requestTestPush = vi.fn(async () => result);
+    deps.requestTestPush = requestTestPush;
+    await signIn();
+    handlers?.onToken?.('tok-1');
+    return requestTestPush;
+  };
+  const lastToast = () => store.getState().ui.toast?.text;
+
+  it('sends a real test push at the highest severity that is switched on', async () => {
+    const requestTestPush = await withRelay({ sent: 1, suppressed: false });
+    store.getState().previewNotification();
+    await flush();
+    // DEFAULT_PREFS has Disaster on, so that is what a real alert would ring at.
+    expect(requestTestPush).toHaveBeenCalledWith('https://relay.example', 'tok-1', 5);
+    expect(lastToast()).toContain('Test push sent as Disaster');
+    expect(store.getState().ui.banner).toBeNull();
+  });
+
+  it('follows the switches: with Disaster and High off it tests Average', async () => {
+    const requestTestPush = await withRelay({ sent: 1, suppressed: false });
+    store.getState().toggleNotif('disaster');
+    store.getState().toggleNotif('high');
+    store.getState().previewNotification();
+    await flush();
+    expect(requestTestPush).toHaveBeenCalledWith('https://relay.example', 'tok-1', 3);
+    expect(lastToast()).toContain('Average');
+  });
+
+  it('says so when every severity is off, and sends nothing', async () => {
+    const requestTestPush = await withRelay({ sent: 1, suppressed: false });
+    for (const k of ['disaster', 'high', 'average'] as const) store.getState().toggleNotif(k);
+    store.getState().previewNotification();
+    await flush();
+    expect(requestTestPush).not.toHaveBeenCalled();
+    expect(lastToast()).toContain('switched off');
+  });
+
+  it('reports a relay-side suppression truthfully instead of pretending it sent', async () => {
+    await withRelay({ sent: 0, suppressed: true });
+    store.getState().previewNotification();
+    await flush();
+    expect(lastToast()).toContain('Not sent');
+  });
+
+  it('falls back to the in-app preview when the relay cannot be reached', async () => {
+    const requestTestPush = await withRelay(null);
+    store.getState().previewNotification();
+    await flush();
+    expect(requestTestPush).toHaveBeenCalledTimes(1);
+    // The fake client has active problems, so the fallback shows a banner.
+    expect(store.getState().ui.banner).not.toBeNull();
+  });
+
+  it('shows the in-app preview on the web, where there is no push to test', async () => {
+    const requestTestPush = vi.fn(async () => ({ sent: 1, suppressed: false }));
+    deps.env.pushRelayUrl = 'https://relay.example';
+    deps.requestTestPush = requestTestPush;
+    deps.native.value = false;
+    await signIn();
+    store.getState().previewNotification();
+    await flush();
+    expect(requestTestPush).not.toHaveBeenCalled();
+    expect(store.getState().ui.banner).not.toBeNull();
+  });
+
+  it('titles an incoming test push as a test and returns to Settings on tap', async () => {
+    await withRelay({ sent: 1, suppressed: false });
+    const incoming = {
+      eventid: 'test-1',
+      severity: 4 as const,
+      status: 'PROBLEM' as const,
+      title: 'Allclear test',
+      body: 'Test push at High severity. Tap to return to Settings.',
+      hostname: null,
+      boardHint: null,
+      test: true as const,
+    };
+    expect(handlers?.alertFor(incoming)).toEqual({
+      title: 'Test push — High',
+      body: 'Test push at High severity. Tap to return to Settings.',
+    });
+    store.getState().setTab('hosts');
+    handlers?.onOpenTest?.();
+    expect(store.getState().tab).toBe('settings');
+    expect(store.getState().stack).toEqual([]);
+  });
+});

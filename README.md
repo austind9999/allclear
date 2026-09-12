@@ -111,8 +111,9 @@ data**. The capture recipe and the no-organisation-data rule for screenshots are
   **One board per host group** (undoable) and **Export / Import JSON**.
 - **Device kinds**: the classification rules with the hosts each one claims, **Reset to defaults**
   and **Export / Import JSON** - the broadcast vocabulary is a default, not a hard-code.
-- **Push notifications**: a switch per severity and a notification preview. There are no in-app
-  quiet hours: silencing by time of day is the phone's Focus mode.
+- **Push notifications**: a switch per severity and a **Send a test notification** button that
+  sends a real push to this phone through the relay (an in-app preview on the web). There are no
+  in-app quiet hours: silencing by time of day is the phone's Focus mode.
 - **Source**: Zabbix version, host and group counts, session note ("your own Zabbix permissions
   apply · token in the device keychain"), poll interval.
 

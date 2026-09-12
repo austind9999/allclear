@@ -36,6 +36,8 @@ import {
   severityLabel,
   startOfToday,
 } from '@/model';
+import { SEV_KEY_LABEL } from '@/model/severity';
+import { SEVERITY_KEYS } from '@/model/types';
 import type { Board, KindRule, Prefs, SeverityKey } from '@/model/types';
 import {
   ACCESS_REQUEST_FAILED_TOAST,
@@ -85,6 +87,15 @@ import type {
   Toast,
 } from './types';
 import type { PushPrefs } from '@/platform/push';
+
+/** The severity a Settings switch stands for, for the test push. */
+const SEVERITY_OF_KEY: Record<SeverityKey, Severity> = {
+  disaster: 5,
+  high: 4,
+  average: 3,
+  warning: 2,
+  info: 1,
+};
 
 export const TOAST_MS = 3800;
 export const BANNER_MS = 6000;
@@ -516,6 +527,16 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       if (n.severity === null) return null;
       const resolved = n.status === 'RESOLVED';
       if (!shouldNotify(get().prefs, n.severity)) return null;
+      // A test the user requested from Settings: say so, rather than inventing a
+      // board for a host that does not exist.
+      if (n.test) {
+        return {
+          eventid: n.eventid ?? '',
+          title: `Test push — ${severityLabel(n.severity)}`,
+          body: n.body || n.title,
+          severity: n.severity,
+        };
+      }
       const host = n.hostname
         ? get().hosts.find((h) => h.name === n.hostname || h.host === n.hostname)
         : undefined;
@@ -567,6 +588,14 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       void pollProblems();
     };
 
+    /** A tapped test push returns to Settings, where it was requested. */
+    const openFromTestPush = (): void => {
+      if (bannerTimer !== null) clearTimeout(bannerTimer);
+      bannerTimer = null;
+      set({ tab: 'settings', stack: [] });
+      ui({ banner: null, sheet: null });
+    };
+
     const startPushIfNative = async (): Promise<void> => {
       if (!deps.startPush || !deps.isNative()) return;
       try {
@@ -580,6 +609,7 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
           onReceived: onPushReceived,
           alertFor: alertForPush,
           onOpen: openFromPush,
+          onOpenTest: openFromTestPush,
           prefs: currentPushPrefs,
           onToken: (token) => {
             pushToken = token;
@@ -1421,35 +1451,82 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
         savePrefs({ ...get().prefs, ...patch });
       },
       previewNotification() {
-        const active = get()
-          .problems.filter((p) => !p.suppressed && !(hostOf(p)?.inMaintenance ?? false))
-          .sort((a, b) => b.severity - a.severity || b.clock - a.clock);
-        const candidate = active.find((p) => p.severity >= 4) ?? active[0];
-        if (candidate) {
-          showBanner(bannerFor(candidate));
-          return;
-        }
-        const demo = live?.demo;
-        if (get().demo.enabled && demo) {
-          const { eventid } = demo.injectProblem();
-          void get()
-            .refresh()
-            .then(() => {
-              const p = findProblem(eventid);
-              showBanner(
-                p
-                  ? bannerFor(p)
-                  : {
-                      eventid,
-                      title: `${severityLabel(5)} — Demo`,
-                      body: 'A new problem was injected into the demo data',
-                      severity: 5,
-                    },
-              );
+        /** The in-app preview: a banner for a real problem, or a demo one. */
+        const previewInApp = (): void => {
+          const active = get()
+            .problems.filter((p) => !p.suppressed && !(hostOf(p)?.inMaintenance ?? false))
+            .sort((a, b) => b.severity - a.severity || b.clock - a.clock);
+          const candidate = active.find((p) => p.severity >= 4) ?? active[0];
+          if (candidate) {
+            showBanner(bannerFor(candidate));
+            return;
+          }
+          const demo = live?.demo;
+          if (get().demo.enabled && demo) {
+            const { eventid } = demo.injectProblem();
+            void get()
+              .refresh()
+              .then(() => {
+                const p = findProblem(eventid);
+                showBanner(
+                  p
+                    ? bannerFor(p)
+                    : {
+                        eventid,
+                        title: `${severityLabel(5)} — Demo`,
+                        body: 'A new problem was injected into the demo data',
+                        severity: 5,
+                      },
+                );
+              });
+            return;
+          }
+          pushToast({ text: 'No active problems to preview' });
+        };
+
+        // On a phone with push running, the button sends a REAL push to this
+        // device through the relay (POST /devices/:token/test), at the highest
+        // severity that is switched on, so it exercises delivery, Focus and the
+        // force-quit path - none of which an in-app banner can show. The relay
+        // applies this device's switches, so the answer is a truthful preview
+        // even when it is "nothing".
+        const relayUrl = deps.env.pushRelayUrl;
+        const token = pushToken;
+        if (deps.isNative() && relayUrl && token && deps.requestTestPush) {
+          const on = SEVERITY_KEYS.find((k) => get().prefs.notif[k]);
+          if (!on) {
+            pushToast({
+              text: 'Every severity is switched off — a real alert would not notify either',
             });
+            return;
+          }
+          const severity = SEVERITY_OF_KEY[on];
+          const label = SEV_KEY_LABEL[on];
+          void deps.requestTestPush(relayUrl, token, severity).then((r) => {
+            if (!r) {
+              pushToast({
+                text: 'Could not reach the push relay — showing an in-app preview instead',
+              });
+              previewInApp();
+              return;
+            }
+            if (r.suppressed) {
+              pushToast({ text: `Not sent: the relay applied your ${label} switch to this phone` });
+              return;
+            }
+            if (r.sent === 0) {
+              pushToast({
+                text: 'The relay accepted the request but the push failed — check its log',
+              });
+              return;
+            }
+            pushToast({
+              text: `Test push sent as ${label} — it arrives in a moment. Force-quit the app first to test that path too.`,
+            });
+          });
           return;
         }
-        pushToast({ text: 'No active problems to preview' });
+        previewInApp();
       },
 
       // external

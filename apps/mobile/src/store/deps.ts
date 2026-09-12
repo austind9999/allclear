@@ -4,6 +4,7 @@
  * and no Capacitor plugins. `defaultDeps()` wires the platform adapters.
  */
 import { Capacitor } from '@capacitor/core';
+import type { Severity } from '@allclear/zabbix-client';
 import type { Board } from '@/model/types';
 import { makeSessionClient } from '@/data/client';
 import type { ClientFactory } from '@/data/client';
@@ -14,8 +15,8 @@ import { clipboard } from '@/platform/clipboard';
 import type { ClipboardPort } from '@/platform/clipboard';
 import { readEnv } from '@/platform/env';
 import type { AppEnv } from '@/platform/env';
-import { registerDevice, startPush } from '@/platform/push';
-import type { PushHandlers, PushPrefs, StopPush } from '@/platform/push';
+import { registerDevice, requestTestPush, startPush } from '@/platform/push';
+import type { PushHandlers, PushPrefs, StopPush, TestPushResult } from '@/platform/push';
 import { createSecureSession } from '@/platform/secureStorage';
 import type { SecureSession } from '@/platform/secureStorage';
 import { createAppStorage, toBoard } from '@/platform/storage';
@@ -53,6 +54,18 @@ export interface StoreDeps {
         },
       ) => Promise<boolean>)
     | null;
+  /**
+   * Ask the relay to send a test push to this device (POST /devices/:token/test),
+   * so the Settings button exercises the real APNs path. Null where push is
+   * impossible; the button then shows an in-app preview instead.
+   */
+  requestTestPush:
+    | ((
+        relayUrl: string,
+        deviceToken: string,
+        severity: Severity,
+      ) => Promise<TestPushResult | null>)
+    | null;
   /** "ios" | "android" | "web" - the platform string the relay records. */
   platform(): string;
   /** unix seconds */
@@ -82,6 +95,7 @@ export function defaultDeps(): StoreDeps {
     openExternal,
     startPush,
     registerDevice,
+    requestTestPush,
     platform: () => Capacitor.getPlatform(),
     now: unixNow,
     demoBoards: EXAMPLE_BOARDS,

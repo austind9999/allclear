@@ -492,7 +492,8 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://push.example.com/notify
 ```
 
 Then use **Test** on the **Allclear push** media type in Zabbix, or _Settings → Push notifications →
-Preview a notification_ in the app for the on-device part.
+Send a test notification_ in the app for the on-device part - on a phone it sends a real push to
+that device through the relay (`POST /devices/:token/test`), so it also proves the APNs path.
 
 With silent pushes (Android only), a test only reaches the lock screen if the tester's own severity
 switch allows it and the app has been opened at least once since install - so test with

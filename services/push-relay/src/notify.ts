@@ -7,6 +7,8 @@ import type { FastifyBaseLogger } from 'fastify';
 import { DedupeWindow, dedupeKey } from './dedupe.js';
 import type { PushNotification, Senders } from './senders/types.js';
 import type { DeviceRecord, DeviceStore } from './store.js';
+import { severityName } from './severity.js';
+import type { Severity } from './severity.js';
 import { hashToken } from './store.js';
 import { shouldNotify } from './notifyFilter.js';
 
@@ -26,6 +28,15 @@ export interface NotifyResult {
   deduped: boolean;
   /** Token hashes removed because the provider reported the token invalid. */
   removed: string[];
+}
+
+export interface TestResult {
+  /** 1 when the provider accepted the push, else 0. */
+  sent: number;
+  /** True when the device's own severity switch stopped it before sending. */
+  suppressed: boolean;
+  /** True when the provider reported the token dead and the device was removed. */
+  removed?: boolean;
 }
 
 export interface NotifierOptions {
@@ -115,6 +126,39 @@ export class Notifier {
       'notify: dispatched',
     );
     return result;
+  }
+
+  /**
+   * A test push the device asked for itself (POST /devices/:token/test). It
+   * takes the same path a real alert would - the device's own severity switch,
+   * then the platform sender - so the phone sees exactly what a page at that
+   * severity does, including nothing at all when the switch is off. Dedupe is
+   * skipped: every test carries a fresh event id and nobody retries it.
+   */
+  async sendTest(device: DeviceRecord, severity: Severity, eventid: string): Promise<TestResult> {
+    const tokenHash = hashToken(device.deviceToken);
+    if (device.prefs && !shouldNotify(device.prefs, severity)) {
+      this.logger?.info({ tokenHash, severity }, 'test push: suppressed by device preferences');
+      return { sent: 0, suppressed: true };
+    }
+    const outcome = await this.sendOne(device, {
+      title: 'Allclear test',
+      body: `Test push at ${severityName(severity)} severity. Tap to return to Settings.`,
+      eventid,
+      hostname: '',
+      severity,
+      status: 'PROBLEM',
+      test: true,
+    });
+    this.logger?.info(
+      { tokenHash, severity, sent: outcome.sent, removed: Boolean(outcome.removedHash) },
+      'test push: dispatched',
+    );
+    return {
+      sent: outcome.sent ? 1 : 0,
+      suppressed: false,
+      ...(outcome.removedHash ? { removed: true } : {}),
+    };
   }
 
   private async sendOne(

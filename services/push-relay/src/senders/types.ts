@@ -16,6 +16,12 @@ export interface PushNotification {
   status: EventStatus;
   /** Optional board name the app may use to open the right tile. */
   boardHint?: string;
+  /**
+   * A test push the device asked for itself (POST /devices/:token/test).
+   * Travels as `data.test = "1"` so the app can title it as a test and return
+   * to Settings on tap instead of opening a problem that does not exist.
+   */
+  test?: boolean;
 }
 
 export type SendOutcome =
@@ -79,6 +85,7 @@ export function notificationData(
     status: n.status,
   };
   if (n.boardHint) data.boardHint = n.boardHint;
+  if (n.test) data.test = '1';
   if (options.includeAlertText) {
     data.subject = n.title;
     data.message = n.body;

@@ -96,6 +96,7 @@ export function testDeps(client: ZabbixClient, over: Partial<StoreDeps> = {}): T
     openExternal: vi.fn(async () => undefined),
     startPush: null,
     registerDevice: null,
+    requestTestPush: null,
     platform: () => 'web',
     now: () => NOW,
     demoBoards: DEMO_BOARDS,

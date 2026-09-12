@@ -32,12 +32,16 @@ export interface AppOptions {
   attemptLimiter?: TokenBucketLimiter;
   /** Override the per-address limiter on POST /devices (tests). Default: 10 per minute. */
   registerLimiter?: TokenBucketLimiter;
+  /** Override the limiter on POST /devices/:token/test (tests). Default: 5 per minute per key. */
+  testLimiter?: TokenBucketLimiter;
   dedupe?: NotifierOptions['dedupe'];
 }
 
 /** Requests per minute per source address, before any credential is checked. */
 export const NOTIFY_ATTEMPTS_PER_MINUTE = 20;
 export const REGISTRATIONS_PER_MINUTE = 10;
+/** Test pushes per minute, per device token and per source address. */
+export const TEST_PUSHES_PER_MINUTE = 5;
 /** How often idle buckets are dropped so the maps cannot grow without bound. */
 export const SWEEP_MS = 5 * 60_000;
 
@@ -106,6 +110,16 @@ const deleteSchema = {
   },
 } as const;
 
+const testSchema = {
+  params: {
+    type: 'object',
+    required: ['token'],
+    properties: { token: { type: 'string', minLength: 1, maxLength: 4096 } },
+  },
+  // The body is optional and parsed by hand: a POST with no body must work, and
+  // an unusable severity should read as a 400 from us, not a schema message.
+} as const;
+
 // ───────────────────────────── helpers ─────────────────────────────
 
 /** Constant-time comparison that does not leak the secret's length either. */
@@ -145,6 +159,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     options.attemptLimiter ?? new TokenBucketLimiter(NOTIFY_ATTEMPTS_PER_MINUTE, 60_000);
   const registerLimiter =
     options.registerLimiter ?? new TokenBucketLimiter(REGISTRATIONS_PER_MINUTE, 60_000);
+  const testLimiter = options.testLimiter ?? new TokenBucketLimiter(TEST_PUSHES_PER_MINUTE, 60_000);
   const app = Fastify({
     logger: options.logger ?? false,
     // Requests are logged by hand below with the route pattern, never the raw
@@ -278,6 +293,61 @@ export function buildApp(options: AppOptions): FastifyInstance {
   );
 
   /**
+   * A device asks for a test push to itself. Auth is the token, exactly as for
+   * DELETE above: holding a device token lets you page that one device and no
+   * other - which is the device you are holding. The relay never hands the
+   * webhook secret to the app, so this is the only way the app can cause a push.
+   * The test takes the real path (the device's own switches, then APNs/FCM), so
+   * a Settings screen that says "Warning is off" produces `suppressed: true`
+   * rather than a notification. Capped per token and per source address.
+   */
+  app.post<{ Params: { token: string }; Body: { severity?: unknown } | null }>(
+    '/devices/:token/test',
+    { schema: testSchema },
+    async (request, reply) => {
+      const token = request.params.token;
+      const tokenHash = hashToken(token);
+      for (const key of [sourceKey(request), tokenHash]) {
+        const decision = testLimiter.take(key);
+        if (!decision.allowed) {
+          request.log.warn({ tokenHash }, 'devices: test push rate limited');
+          await tooManyRequests(
+            reply,
+            decision.retryAfterSeconds,
+            'Too many test pushes; retry shortly.',
+          );
+          return reply;
+        }
+      }
+
+      const device = store.get(token);
+      if (!device) {
+        return reply.code(404).send({
+          error: 'unknown_device',
+          message: 'This device is not registered with the relay. Sign in again to register it.',
+        });
+      }
+      const raw = (request.body ?? {}) as Record<string, unknown>;
+      const severity = raw.severity === undefined ? 5 : parseSeverity(raw.severity);
+      if (severity === null) {
+        return reply
+          .code(400)
+          .send({ error: 'invalid_severity', message: 'severity must be 0-5.' });
+      }
+      if (!senders[device.platform]) {
+        return reply.code(503).send({
+          error: 'platform_not_configured',
+          message: `This relay has no ${device.platform} sender configured.`,
+        });
+      }
+
+      const result = await notifier.sendTest(device, severity, `test-${Date.now()}`);
+      request.log.info({ tokenHash, severity, ...result }, 'devices: test push');
+      return reply.code(200).send(result);
+    },
+  );
+
+  /**
    * Attached to /notify as an onRequest hook, not a preHandler. Fastify runs
    * body validation between the two, and a validation error names the missing
    * field, so with preHandler an unauthenticated caller could enumerate the
@@ -376,6 +446,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     limiter.sweep();
     attemptLimiter.sweep();
     registerLimiter.sweep();
+    testLimiter.sweep();
   }, SWEEP_MS);
   sweep.unref?.();
 

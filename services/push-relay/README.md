@@ -78,6 +78,9 @@ Deployments that would rather have a guaranteed page than depend on the app bein
   before the session is verified, so the relay cannot be used to probe Zabbix sessions.
 - **Unregister is by token.** `DELETE /devices/:token` needs no other credential: knowing a device
   token lets you unregister only that device, and the app calls it on sign-out.
+- **Test push is by token.** `POST /devices/:token/test` pages the device that holds the token
+  and no other - the app never sees the webhook secret, so this is the only push it can cause.
+  Capped at 5 per minute per token and per address, and filtered by that device's own switches.
 - **Logging.** Only the route pattern, status code and timing are logged per request; device
   tokens appear as sha256 hashes; the `x-allclear-secret` and `Authorization` headers are redacted.
   Set `LOG_LEVEL=debug` for more detail, never for secrets.
@@ -86,12 +89,13 @@ Deployments that would rather have a guaranteed page than depend on the app bein
 
 ## 3. Endpoints
 
-| Method and path          | Caller  | Auth                       | Success                                   |
-| ------------------------ | ------- | -------------------------- | ----------------------------------------- |
-| `GET /healthz`           | anyone  | none                       | `200 {"ok":true,"apns":true,"fcm":false}` |
-| `POST /devices`          | the app | a valid Zabbix session id  | `200 {"registered":true}`                 |
-| `DELETE /devices/:token` | the app | the token itself           | `204`                                     |
-| `POST /notify`           | Zabbix  | header `x-allclear-secret` | `200 {"sent":1,"failed":0}`               |
+| Method and path             | Caller  | Auth                       | Success                                   |
+| --------------------------- | ------- | -------------------------- | ----------------------------------------- |
+| `GET /healthz`              | anyone  | none                       | `200 {"ok":true,"apns":true,"fcm":false}` |
+| `POST /devices`             | the app | a valid Zabbix session id  | `200 {"registered":true}`                 |
+| `DELETE /devices/:token`    | the app | the token itself           | `204`                                     |
+| `POST /devices/:token/test` | the app | the token itself           | `200 {"sent":1,"suppressed":false}`       |
+| `POST /notify`              | Zabbix  | header `x-allclear-secret` | `200 {"sent":1,"failed":0}`               |
 
 ### `GET /healthz`
 
@@ -141,6 +145,28 @@ curl -s -o /dev/null -w '%{http_code}\n' -X DELETE "https://push.example.com/dev
 Always `204`, whether or not the token was known. The app calls this on sign-out, on switching
 account and when the session expires, with a 5-second timeout and failures ignored - signing out
 must never wait on the relay.
+
+### `POST /devices/:token/test`
+
+```sh
+curl -s -X POST "https://push.example.com/devices/<token>/test" \
+  -H 'content-type: application/json' -d '{"severity": 4}'
+# {"sent":1,"suppressed":false}
+```
+
+The app's **Send a test notification** button. The relay pushes to **that token only**, through
+the same path a real alert takes - the device's own severity switches, then APNs/FCM - so a
+switched-off severity answers `{"sent":0,"suppressed":true}` rather than a notification. The
+payload carries `data.test = "1"`; the app titles it as a test and returns to Settings on tap.
+
+| Field      | Rules                                                                 |
+| ---------- | --------------------------------------------------------------------- |
+| `:token`   | a registered device token; unknown tokens answer `404 unknown_device` |
+| `severity` | optional body field, `0`-`5`; default `5`                             |
+
+Errors: `400 invalid_severity`, `404 unknown_device`, `429 rate_limited` (5 per minute per token
+and per source address), `503 platform_not_configured`. A provider reply that the token is dead
+removes the device and answers `{"sent":0,"suppressed":false,"removed":true}`.
 
 ### `POST /notify`
 

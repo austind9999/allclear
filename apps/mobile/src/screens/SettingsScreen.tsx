@@ -381,7 +381,8 @@ export default function SettingsScreen() {
         <p className="settings-note">
           Silencing follows the Focus mode on your iPhone. There are no in-app quiet hours: a
           severity that is switched on pushes at any hour, and Focus decides whether the phone
-          sounds.
+          sounds. The button below sends a real push to this phone through the relay, at the highest
+          severity you have switched on; on the web it shows an in-app preview.
         </p>
         <button
           type="button"
@@ -389,7 +390,7 @@ export default function SettingsScreen() {
           onClick={previewNotification}
         >
           <Bell size={16} weight="fill" aria-hidden />
-          Preview a notification
+          Send a test notification
         </button>
       </section>
 

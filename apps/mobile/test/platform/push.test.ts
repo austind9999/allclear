@@ -72,6 +72,7 @@ const {
   isSilentPush,
   parsePush,
   startPush,
+  requestTestPush,
   unregisterDevice,
 } = await import('@/platform/push');
 const { createAppStore } = await import('@/store/createStore');
@@ -586,5 +587,60 @@ describe('relay payload round trip', () => {
       'status',
       'subject',
     ]);
+  });
+});
+
+describe('requestTestPush', () => {
+  it('POSTs the severity to /devices/<encoded token>/test and returns the relay answer', async () => {
+    const fetchImpl = vi.fn(
+      async () => new Response(JSON.stringify({ sent: 1, suppressed: false }), { status: 200 }),
+    );
+    const r = await requestTestPush(
+      RELAY,
+      'token/with spaces',
+      4,
+      fetchImpl as unknown as typeof fetch,
+    );
+    expect(r).toEqual({ sent: 1, suppressed: false });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`${RELAY}/devices/${encodeURIComponent('token/with spaces')}/test`);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual({ severity: 4 });
+  });
+
+  it('passes a relay-side suppression through unchanged', async () => {
+    const fetchImpl = vi.fn(
+      async () => new Response(JSON.stringify({ sent: 0, suppressed: true }), { status: 200 }),
+    );
+    expect(await requestTestPush(RELAY, TOKEN, 2, fetchImpl as unknown as typeof fetch)).toEqual({
+      sent: 0,
+      suppressed: true,
+    });
+  });
+
+  it('answers null for a refusal, a malformed body, an unreachable relay, or missing inputs', async () => {
+    const refusing = vi.fn(async () => new Response('{"error":"unknown_device"}', { status: 404 }));
+    expect(await requestTestPush(RELAY, TOKEN, 5, refusing as unknown as typeof fetch)).toBeNull();
+    const garbage = vi.fn(async () => new Response('{"nope":true}', { status: 200 }));
+    expect(await requestTestPush(RELAY, TOKEN, 5, garbage as unknown as typeof fetch)).toBeNull();
+    const rejecting = vi.fn(async () => {
+      throw new Error('ECONNREFUSED');
+    });
+    expect(await requestTestPush(RELAY, TOKEN, 5, rejecting as unknown as typeof fetch)).toBeNull();
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 200 }));
+    expect(await requestTestPush('', TOKEN, 5, fetchImpl as unknown as typeof fetch)).toBeNull();
+    expect(await requestTestPush(RELAY, '', 5, fetchImpl as unknown as typeof fetch)).toBeNull();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('parsePush - test pushes', () => {
+  it('marks a payload the relay flagged as a test, and only then', () => {
+    const flagged = parsePush({ id: '1', data: { eventid: 'test-9', severity: '4', test: '1' } });
+    expect(flagged.test).toBe(true);
+    const plain = parsePush({ id: '2', data: { eventid: '100042', severity: '4' } });
+    expect(plain.test).toBeUndefined();
+    // Anything but the exact "1" the relay writes is not a test.
+    expect(parsePush({ id: '3', data: { eventid: 'x', test: 'true' } }).test).toBeUndefined();
   });
 });

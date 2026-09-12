@@ -445,3 +445,118 @@ describe('shutdown', () => {
     expect(t.android.closed).toBe(true);
   });
 });
+
+describe('POST /devices/:token/test', () => {
+  const prefs = (over: Record<string, boolean> = {}) => ({
+    notif: { disaster: true, high: true, average: true, warning: false, info: false, ...over },
+  });
+  const registerWithPrefs = (t: TestApp, deviceToken: string, p = prefs()) =>
+    t.app.inject({
+      method: 'POST',
+      url: '/devices',
+      payload: {
+        deviceToken,
+        platform: 'ios',
+        zabbixServer: SERVER_A,
+        sessionid: 'ada-session',
+        prefs: p,
+      },
+    });
+  const test = (t: TestApp, token: string, body?: Record<string, unknown>) =>
+    t.app.inject({
+      method: 'POST',
+      url: `/devices/${encodeURIComponent(token)}/test`,
+      ...(body ? { payload: body } : {}),
+    });
+
+  it('sends one test push to that device only, flagged as a test', async () => {
+    const t = open();
+    await registerWithPrefs(t, APNS_TOKEN);
+    await registerWithPrefs(t, APNS_TOKEN_2); // same user, must NOT be paged
+
+    const res = await test(t, APNS_TOKEN, { severity: 4 });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ sent: 1, suppressed: false });
+    expect(t.ios.tokens()).toEqual([APNS_TOKEN]);
+    const n = t.ios.calls[0]?.notification;
+    expect(n?.test).toBe(true);
+    expect(n?.severity).toBe(4);
+    expect(n?.status).toBe('PROBLEM');
+    expect(n?.eventid).toMatch(/^test-/);
+  });
+
+  it('defaults to Disaster when no severity is given, with or without a body', async () => {
+    const t = open();
+    await registerWithPrefs(t, APNS_TOKEN);
+    expect((await test(t, APNS_TOKEN)).json()).toEqual({ sent: 1, suppressed: false });
+    expect((await test(t, APNS_TOKEN, {})).json()).toEqual({ sent: 1, suppressed: false });
+    expect(t.ios.calls.map((c) => c.notification.severity)).toEqual([5, 5]);
+  });
+
+  it("is suppressed by the device's own switch, exactly as a real alert would be", async () => {
+    const t = open();
+    await registerWithPrefs(t, APNS_TOKEN, prefs({ warning: false }));
+    const res = await test(t, APNS_TOKEN, { severity: 2 });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ sent: 0, suppressed: true });
+    expect(t.ios.calls).toHaveLength(0);
+  });
+
+  it('is not filtered for a device that never sent preferences', async () => {
+    const t = open();
+    await register(t, { deviceToken: APNS_TOKEN, platform: 'ios' });
+    expect((await test(t, APNS_TOKEN, { severity: 1 })).json()).toEqual({
+      sent: 1,
+      suppressed: false,
+    });
+  });
+
+  it('answers 404 for a token the relay does not know, and sends nothing', async () => {
+    const t = open();
+    const res = await test(t, 'x'.repeat(64));
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error).toBe('unknown_device');
+    expect(t.ios.calls).toHaveLength(0);
+  });
+
+  it('rejects an unusable severity with 400', async () => {
+    const t = open();
+    await registerWithPrefs(t, APNS_TOKEN);
+    const res = await test(t, APNS_TOKEN, { severity: 9 });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toBe('invalid_severity');
+    expect(t.ios.calls).toHaveLength(0);
+  });
+
+  it('answers 503 when the relay has no sender for that platform', async () => {
+    const t = open({ platforms: ['android'] });
+    await registerWithPrefs(t, APNS_TOKEN);
+    const res = await test(t, APNS_TOKEN);
+    expect(res.statusCode).toBe(503);
+    expect(res.json().error).toBe('platform_not_configured');
+  });
+
+  it('drops the device when the provider reports the token dead', async () => {
+    const t = open();
+    await registerWithPrefs(t, APNS_TOKEN);
+    t.ios.failWith(APNS_TOKEN, { ok: false, reason: 'APNs 410 Unregistered', invalidToken: true });
+    const res = await test(t, APNS_TOKEN);
+    expect(res.json()).toEqual({ sent: 0, suppressed: false, removed: true });
+    expect(t.store.get(APNS_TOKEN)).toBeUndefined();
+  });
+
+  it('rate-limits per token with 429 and a retry-after header', async () => {
+    let now = 1_000_000;
+    const t = open({ testLimiter: new TokenBucketLimiter(2, 60_000, () => now) });
+    await registerWithPrefs(t, APNS_TOKEN);
+    expect((await test(t, APNS_TOKEN)).statusCode).toBe(200);
+    expect((await test(t, APNS_TOKEN)).statusCode).toBe(200);
+    const limited = await test(t, APNS_TOKEN);
+    expect(limited.statusCode).toBe(429);
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+    expect(t.ios.calls).toHaveLength(2);
+
+    now += 60_000;
+    expect((await test(t, APNS_TOKEN)).statusCode).toBe(200);
+  });
+});

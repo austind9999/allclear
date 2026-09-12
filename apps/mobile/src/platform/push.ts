@@ -43,6 +43,13 @@ export interface PushIncoming {
   hostname: string | null;
   /** Board name the relay suggests, used when this device does not know the host yet. */
   boardHint: string | null;
+  /**
+   * Present only for a test push the phone requested from Settings
+   * (`data.test === "1"`, set by the relay's POST /devices/:token/test). It is
+   * titled as a test and a tap returns to Settings rather than opening a
+   * problem that does not exist.
+   */
+  test?: true;
 }
 
 /** Text for an OS notification the app raises itself. */
@@ -67,6 +74,8 @@ export interface PushHandlers {
   alertFor(n: PushIncoming): LocalAlert | null;
   /** The user tapped a notification. */
   onOpen(eventid: string): void;
+  /** The tapped notification was a test push requested from Settings; land there, not on a problem. */
+  onOpenTest?(): void;
   /**
    * The device's current notification preferences, sent with every
    * registration so the relay can filter before it pushes. Null sends nothing,
@@ -224,6 +233,7 @@ export function parsePush(n: PushNotificationSchema): PushIncoming {
     body: str(n.body) ?? str(data.message) ?? '',
     hostname: str(data.hostname) ?? str(data.host),
     boardHint: str(data.boardHint),
+    ...(data.test === '1' ? { test: true as const } : {}),
   };
 }
 
@@ -277,6 +287,53 @@ export async function unregisterDevice(
   }
 }
 
+/** What the relay answers to POST /devices/:token/test. */
+export interface TestPushResult {
+  /** 1 when the provider accepted the push, else 0. */
+  sent: number;
+  /** True when the phone's own severity switch stopped it on the relay. */
+  suppressed: boolean;
+}
+
+/** How long the relay gets to send the test before the button gives up on it. */
+export const TEST_PUSH_TIMEOUT_MS = 10_000;
+
+/**
+ * Ask the relay to send a test push to THIS device. The app never holds the
+ * webhook secret, so it cannot call /notify; the relay instead accepts the
+ * device's own token as proof - the same trust DELETE /devices/:token relies
+ * on - and pushes only to that token. The test takes the real path on the
+ * relay (this device's own switches, then APNs), so a suppressed result is a
+ * truthful preview too. Null means the relay could not be reached or refused.
+ */
+export async function requestTestPush(
+  relayUrl: string,
+  token: string,
+  severity: Severity,
+  fetchImpl: typeof fetch = relayFetch(),
+): Promise<TestPushResult | null> {
+  if (!relayUrl || !token) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TEST_PUSH_TIMEOUT_MS);
+  try {
+    const res = await fetchImpl(`${relayUrl}/devices/${encodeURIComponent(token)}/test`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ severity }),
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const json: unknown = await res.json();
+    const r = asRecord(json);
+    if (typeof r.sent !== 'number' || typeof r.suppressed !== 'boolean') return null;
+    return { sent: r.sent, suppressed: r.suppressed };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Severity to iOS interruption level, mirroring interruptionLevel() in
  * services/push-relay/src/severity.ts for the levels the app can actually set.
@@ -312,7 +369,7 @@ export async function presentLocally(n: PushIncoming, h: PushHandlers): Promise<
           // @capacitor/push-notifications cannot receive a silent push.
           sound: 'default',
           interruptionLevel: interruptionFor(n.severity),
-          extra: { eventid: n.eventid },
+          extra: { eventid: n.eventid, ...(n.test ? { test: true } : {}) },
         },
       ],
     });
@@ -391,8 +448,9 @@ export async function startPush(h: PushHandlers): Promise<StopPush> {
         'pushNotificationActionPerformed',
         (a: ActionPerformed) => {
           try {
-            const { eventid } = parsePush(a.notification);
-            if (eventid) h.onOpen(eventid);
+            const incoming = parsePush(a.notification);
+            if (incoming.test) h.onOpenTest?.();
+            else if (incoming.eventid) h.onOpen(incoming.eventid);
           } catch {
             /* ignore */
           }
@@ -406,8 +464,12 @@ export async function startPush(h: PushHandlers): Promise<StopPush> {
           'localNotificationActionPerformed',
           (a: LocalActionPerformed) => {
             try {
-              const eventid = str(asRecord(a.notification.extra as unknown).eventid);
-              if (eventid) h.onOpen(eventid);
+              const extra = asRecord(a.notification.extra as unknown);
+              if (extra.test === true) h.onOpenTest?.();
+              else {
+                const eventid = str(extra.eventid);
+                if (eventid) h.onOpen(eventid);
+              }
             } catch {
               /* ignore */
             }

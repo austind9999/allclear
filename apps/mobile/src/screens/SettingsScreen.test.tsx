@@ -291,12 +291,12 @@ describe('SettingsScreen', () => {
     expect(toggleNotif).toHaveBeenCalledTimes(3);
   });
 
-  it('previews a notification', () => {
+  it('sends a test notification', () => {
     const previewNotification = vi.fn();
     useStore.setState({ previewNotification });
     render(<SettingsScreen />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Preview a notification' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send a test notification' }));
     expect(previewNotification).toHaveBeenCalledTimes(1);
   });
 
