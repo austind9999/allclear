@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { Severity } from '@allclear/zabbix-client';
+import { DEFAULT_PREFS } from '@/model/types';
 import type { BoardView, Derived, HostView } from '@/model/types';
 import type * as model from '@/model';
 import { statusWord } from '@/model/severity';
@@ -157,6 +158,7 @@ describe('HostsScreen', () => {
     setQuery.mockReset();
     useStore.setState({
       ui: { ...useStore.getState().ui, query: '' },
+      prefs: { ...DEFAULT_PREFS },
       openBoard,
       openHost,
       setQuery,
@@ -214,6 +216,41 @@ describe('HostsScreen', () => {
     render(<HostsScreen />);
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ups' } });
     expect(setQuery).toHaveBeenCalledWith('ups');
+  });
+
+  describe('empty boards', () => {
+    const kzzz = mkBoard('kzzz', 'KZZZ', true, []);
+    const spare = mkBoard('spare', 'Spare rack', false, []);
+
+    it('hides boards with no hosts by default, and says how many', () => {
+      h.derived = mkDerived([kxyz, kzzz, core, spare]);
+      render(<HostsScreen />);
+      expect(screen.queryByText('KZZZ')).toBeNull();
+      expect(screen.queryByText('Spare rack')).toBeNull();
+      expect(screen.getByText('KXYZ')).toBeTruthy();
+      expect(screen.getByText('Core network')).toBeTruthy();
+      expect(screen.getByText(/2 empty boards hidden/)).toBeTruthy();
+    });
+
+    it('shows them when the Settings switch is on, and drops the note', () => {
+      h.derived = mkDerived([kxyz, kzzz]);
+      useStore.setState({ prefs: { ...DEFAULT_PREFS, showEmptyBoards: true } });
+      render(<HostsScreen />);
+      expect(screen.getByText('KZZZ')).toBeTruthy();
+      expect(screen.queryByText(/empty board/)).toBeNull();
+    });
+
+    it('prints no note when nothing is hidden', () => {
+      render(<HostsScreen />);
+      expect(screen.queryByText(/empty board/)).toBeNull();
+    });
+
+    it('does not show "No hosts yet" when the only boards are hidden ones', () => {
+      h.derived = mkDerived([kzzz]);
+      render(<HostsScreen />);
+      expect(screen.queryByText(/No hosts yet/)).toBeNull();
+      expect(screen.getByText(/1 empty board hidden/)).toBeTruthy();
+    });
   });
 
   it('lists the systems that are not in the host list, so total is explained', () => {

@@ -291,6 +291,16 @@ describe('SettingsScreen', () => {
     expect(toggleNotif).toHaveBeenCalledTimes(3);
   });
 
+  it('toggles showing empty boards on the Hosts tab', () => {
+    const setPrefs = vi.fn();
+    useStore.setState({ setPrefs });
+    render(<SettingsScreen />);
+    const row = screen.getByRole('switch', { name: /^Show empty boards/ });
+    expect(row.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(row);
+    expect(setPrefs).toHaveBeenCalledWith({ showEmptyBoards: true });
+  });
+
   it('sends a test notification', () => {
     const previewNotification = vi.fn();
     useStore.setState({ previewNotification });

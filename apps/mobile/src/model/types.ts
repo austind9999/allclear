@@ -86,6 +86,8 @@ export type HeadlineTone = 'ok' | 'degraded' | 'down';
 
 export interface Prefs {
   notif: Record<SeverityKey, boolean>;
+  /** Hosts tab: list boards that currently match no host. Off hides them. */
+  showEmptyBoards: boolean;
   /** problem.get cadence while foregrounded */
   pollSeconds: number;
   /** host.get cadence */
@@ -94,6 +96,7 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = {
   notif: { disaster: true, high: true, average: true, warning: false, info: false },
+  showEmptyBoards: false,
   pollSeconds: 30,
   hostsPollSeconds: 300,
 };

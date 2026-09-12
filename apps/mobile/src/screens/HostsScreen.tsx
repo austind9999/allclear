@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import Screen from '@/components/Screen';
 import { EmptyState, Kicker, SearchInput } from '@/components/primitives';
 import { BoardTile, HostRow, InfraCard, UnknownSystemRow } from '@/components/rows';
+import type { BoardView } from '@/model/types';
 import { searchHosts } from '@/model';
 import { useStore } from '@/store';
 import { useDerived } from '@/store/hooks';
@@ -29,6 +30,15 @@ export default function HostsScreen() {
   const refresh = useStore((s) => s.refresh);
   const openBoard = useStore((s) => s.openBoard);
   const openHost = useStore((s) => s.openHost);
+  const showEmptyBoards = useStore((s) => s.prefs.showEmptyBoards);
+
+  // A board that matches no host is noise on this tab - a tile with nothing
+  // behind it - so it is hidden unless Settings says otherwise. The count is
+  // shown so a board that "vanished" is one line away from an explanation.
+  const nonEmpty = (b: BoardView): boolean => b.hosts.length > 0;
+  const onAir = showEmptyBoards ? d.onAir : d.onAir.filter(nonEmpty);
+  const infra = showEmptyBoards ? d.infra : d.infra.filter(nonEmpty);
+  const hiddenCount = d.onAir.length - onAir.length + (d.infra.length - infra.length);
 
   const q = query.trim();
   const search = useMemo(
@@ -61,26 +71,33 @@ export default function HostsScreen() {
         </div>
       ) : (
         <>
-          {d.onAir.length > 0 ? (
+          {onAir.length > 0 ? (
             <section className="stack-8" aria-label="On air">
               <Kicker>On air</Kicker>
               <div className="tile-grid-3">
-                {d.onAir.map((b) => (
+                {onAir.map((b) => (
                   <BoardTile key={b.id} view={b} variant="hosts" onOpen={(v) => openBoard(v.id)} />
                 ))}
               </div>
             </section>
           ) : null}
 
-          {d.infra.length > 0 ? (
+          {infra.length > 0 ? (
             <section className="stack-8" aria-label="Infrastructure">
               <Kicker>Infrastructure</Kicker>
               <div className="tile-grid-2">
-                {d.infra.map((b) => (
+                {infra.map((b) => (
                   <InfraCard key={b.id} view={b} onOpen={(v) => openBoard(v.id)} />
                 ))}
               </div>
             </section>
+          ) : null}
+
+          {hiddenCount > 0 ? (
+            <div className="meta">
+              {hiddenCount} empty {hiddenCount === 1 ? 'board' : 'boards'} hidden · Settings →
+              Boards → Show empty boards
+            </div>
           ) : null}
 
           {/* Systems the roll-up counts but host.get never returned. They are
@@ -103,7 +120,10 @@ export default function HostsScreen() {
             </section>
           ) : null}
 
-          {d.onAir.length === 0 && d.infra.length === 0 && d.unknown.systems.length === 0 ? (
+          {onAir.length === 0 &&
+          infra.length === 0 &&
+          hiddenCount === 0 &&
+          d.unknown.systems.length === 0 ? (
             <EmptyState>
               No hosts yet. They appear here once the first host poll completes.
             </EmptyState>

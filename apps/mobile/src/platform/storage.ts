@@ -165,6 +165,7 @@ export function toPrefs(v: unknown): Prefs {
   // A `quietHours` block written by an older build may still be in storage.
   // It is simply not copied over: silencing by time of day is the phone's
   // Focus mode now, not an app setting.
+  if (typeof v.showEmptyBoards === 'boolean') out.showEmptyBoards = v.showEmptyBoards;
   if (typeof v.pollSeconds === 'number' && v.pollSeconds >= 5) out.pollSeconds = v.pollSeconds;
   if (typeof v.hostsPollSeconds === 'number' && v.hostsPollSeconds >= 30) {
     out.hostsPollSeconds = v.hostsPollSeconds;

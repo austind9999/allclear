@@ -99,6 +99,7 @@ export default function SettingsScreen() {
   const importBoards = useStore((s) => s.importBoards);
   const showToast = useStore((s) => s.showToast);
   const toggleNotif = useStore((s) => s.toggleNotif);
+  const setPrefs = useStore((s) => s.setPrefs);
   const previewNotification = useStore((s) => s.previewNotification);
   const setDemoScenario = useStore((s) => s.setDemoScenario);
   const kinds = useStore((s) => s.kinds);
@@ -318,6 +319,13 @@ export default function SettingsScreen() {
             </div>
           </form>
         ) : null}
+        <SwitchRow
+          on={prefs.showEmptyBoards}
+          onChange={(next) => setPrefs({ showEmptyBoards: next })}
+          label="Show empty boards"
+          hint="On the Hosts tab. A board that matches no host is hidden until this is on."
+          minHeight={52}
+        />
       </section>
 
       {/*

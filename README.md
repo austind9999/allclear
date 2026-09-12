@@ -111,7 +111,8 @@ data**. The capture recipe and the no-organisation-data rule for screenshots are
   in-app quiet hours: silencing by time of day is the phone's Focus mode.
 - **Boards**: the list, a full editor (name, "Show on the On-air board", host-group chips,
   device-kind chips, optional host-name pattern, a live "27 hosts match" line), **Add board**,
-  **One board per host group** (undoable) and **Export / Import JSON**.
+  **One board per host group** (undoable) and **Export / Import JSON**. Boards that currently match no host are hidden on the Hosts tab until **Show empty
+  boards** is switched on in Settings.
 - **Device kinds**: the classification rules with the hosts each one claims, **Reset to defaults**
   and **Export / Import JSON** - the broadcast vocabulary is a default, not a hard-code.
 - **Source**: Zabbix version, host and group counts, session note ("your own Zabbix permissions
