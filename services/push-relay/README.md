@@ -229,7 +229,7 @@ one list. `.env.example` in this folder is a commented template.
 | `APNS_TEAM_ID`             | for iOS     | -                               | Your Apple Developer Team ID                                                                                                                                                                                                                                                                                    |
 | `APNS_BUNDLE_ID`           | for iOS     | -                               | Bundle identifier of the iOS app; used as the APNs `apns-topic`                                                                                                                                                                                                                                                 |
 | `APNS_PRODUCTION`          | no          | `true`                          | `true` → `api.push.apple.com` (TestFlight, App Store, enterprise builds); `false` → the sandbox (Xcode debug builds). Must match how the app was built.                                                                                                                                                         |
-| `APNS_CRITICAL`            | no          | `false`                         | Send **Disaster problems** with the `critical` interruption level and critical sound. Only after Apple grants the Critical Alerts entitlement and the app is built with it.                                                                                                                                     |
+| `APNS_CRITICAL`            | no          | `false`                         | Send **Disaster problems** as Critical Alerts (rings through the mute switch). Needs the Critical Alerts entitlement in the app build plus `RELAY_VISIBLE_ALERTS=true`. Apple refused that entitlement for the Allclear iOS app, so leave this `false` there - section 5.                                       |
 | `FCM_SERVICE_ACCOUNT_PATH` | for Android | -                               | Path to the Firebase service account JSON                                                                                                                                                                                                                                                                       |
 
 Setting none of the four `APNS_*` values disables iOS push with a start-up warning; setting some
@@ -287,10 +287,11 @@ platforms make no promise about that.
   app is opened again. (Android is more forgiving: a high-priority data message wakes an app that
   was merely backgrounded, but a **force-stopped** app - _Settings → Apps → Force stop_ - is also
   never woken.)
-- **Critical Alerts need a visible alert.** The full-volume _sound_ lives in the aps alert payload
-  and only the relay builds it, so `APNS_CRITICAL=true` only has an effect when
-  `RELAY_VISIBLE_ALERTS=true` as well. Note the interruption level itself is not the obstacle: it is
-  a property of the notification content, and a locally raised notification can be `.critical` too.
+- **Critical Alerts need a visible alert**, where they are available at all (section 5 - Apple
+  refused the entitlement for the Allclear iOS app). The full-volume _sound_ lives in the aps alert
+  payload and only the relay builds it, so `APNS_CRITICAL=true` only has an effect when
+  `RELAY_VISIBLE_ALERTS=true` as well. The interruption level itself is not the obstacle: it is a
+  property of the notification content, and a locally raised notification can be `.critical` too.
 
 Choose per deployment:
 
@@ -336,31 +337,35 @@ box is running in is never a guess.
 _Background Modes → Remote notifications_ (`docs/DEPLOY.md` section 2.3 lists the capabilities).
 Without it iOS delivers the background push to nothing and no notification is ever raised.
 
-**Time Sensitive notifications.** With `RELAY_VISIBLE_ALERTS=true` the relay sends High and
-Disaster problems with `interruption-level: time-sensitive`, which breaks through Focus modes and
-notification summaries **only** when the app has the **Time Sensitive Notifications** capability
-(Xcode → _Signing & Capabilities → + Capability_). The shipped build deliberately does not carry
-it, so iOS downgrades those to `active` and Focus applies to every Allclear notification alike -
-that is the intended behaviour, and it is why the app has no quiet-hours setting of its own. Add
-the capability only if High and Disaster should ring through Focus. Everything else is `active`;
-recoveries and updates never ring through a silenced phone. No Apple approval is needed for Time
-Sensitive. In the silent mode the interruption level is not part of the payload - the app raises
-the notification and the OS treats it as a normal local notification.
+**Time Sensitive notifications.** With `RELAY_VISIBLE_ALERTS=true` the relay sends **new** High
+and Disaster problems with `interruption-level: time-sensitive`, which breaks through Focus modes
+and notification summaries when the app carries the **Time Sensitive Notifications** capability
+(Xcode → _Signing & Capabilities → + Capability_; no Apple approval needed). The Allclear iOS build
+carries it from 1.0.10. Recoveries, updates and every lower severity are `active`, so they respect
+Focus - which is deliberate, and why the app has no quiet-hours setting of its own. To narrow this
+to Disaster alone, change `interruptionLevel()` in `src/severity.ts`; it is one line and needs no
+app change. In the silent mode the interruption level is not part of the payload at all - the app
+raises the notification and the OS treats it as an ordinary local notification.
 
-**Critical Alerts (Disaster).** Critical alerts play a sound at full volume even when the phone
-is muted or in Do Not Disturb. They need `RELAY_VISIBLE_ALERTS=true` (the level lives in the alert
-payload the relay sends) plus an entitlement Apple grants per app:
+Time Sensitive does **not** override the ring/silent switch or the volume. Only Critical Alerts do.
 
-1. Request it at _Contact Us → Request → Critical Alerts Notifications Entitlement_ in the
-   developer account, describing the on-call use (transmitter and infrastructure outages that must
-   wake someone). Allow a few days.
-2. Once granted, enable **Critical Alerts** on the App ID under _Additional Capabilities_, add
-   `com.apple.developer.usernotifications.critical-alerts` to the app's entitlements, rebuild and
-   re-provision. The app then asks the user for critical-alert permission.
-3. Set `APNS_CRITICAL=true` **and** `RELAY_VISIBLE_ALERTS=true` on the relay. Until the entitlement
-   is in the build, leave `APNS_CRITICAL` at `false`: the relay then sends Disaster as Time
-   Sensitive, which is the most an unentitled app can show. With the default silent mode neither
-   setting has an effect - see 4.2.
+**Critical Alerts (Disaster).** Critical alerts play a sound at full volume even when the phone is
+muted or in Do Not Disturb. They need `RELAY_VISIBLE_ALERTS=true` (the level lives in the alert
+payload the relay sends) plus an entitlement Apple grants per app, and Apple grants it only to apps
+that can **enforce** a medical, home-security or public-safety use.
+
+A general-purpose monitoring client cannot: nothing stops an administrator labelling a disk-space
+warning "Disaster". The entitlement was requested for the Allclear iOS app on 2026-09-08 and again
+on 2026-09-13, and refused both times with that reasoning, so `APNS_CRITICAL` stays `false` for
+that deployment. If your own build has been granted the entitlement, enable **Critical Alerts** on
+the App ID, add `com.apple.developer.usernotifications.critical-alerts` to its entitlements, add
+`.criticalAlert` to the push plugin's `requestAuthorization` options, then set `APNS_CRITICAL=true`
+and `RELAY_VISIBLE_ALERTS=true` here.
+
+Without it, the ways to ring a muted phone are outside the app: add it to the _Allowed Apps_ of the
+on-call Focus, use an Apple Watch (it taps the wrist regardless of the mute switch), or add a
+Zabbix escalation step that calls or texts through a telephony provider from a contact with
+**Emergency Bypass** enabled.
 
 ## 6. FCM setup (Android)
 
@@ -507,10 +512,10 @@ curl -s https://push.example.com/healthz
 | App shows `403 server_not_allowed` while registering                                  | The Zabbix origin is not in `ALLOWED_ZABBIX_SERVERS` (compare scheme, host **and** port), or it is `http://` and `ALLOW_HTTP_ZABBIX` is `false`.                                                                                                                                                                                                                                   |
 | App shows `403 invalid_session`                                                       | Zabbix rejected the session (expired, auto-logout, server upgrade). Signing in again re-registers.                                                                                                                                                                                                                                                                                 |
 | App shows `502 zabbix_unreachable`                                                    | The relay cannot reach the user's Zabbix: DNS, firewall, or a private CA the relay does not trust. Mount the CA and set `NODE_EXTRA_CA_CERTS=/keys/ca.pem`, or use a public certificate on Zabbix.                                                                                                                                                                                 |
-| Pushes arrive but do not break through Focus                                          | Expected: the build ships without the Time Sensitive capability, so Focus applies to every push by design. If High/Disaster should break through, add the capability (section 5) - and for Disaster the Critical Alerts entitlement with `APNS_CRITICAL=true`.                                                                                                                     |
+| Pushes arrive but do not break through Focus                                          | Only **new** High and Disaster problems are Time Sensitive; recoveries, updates and lower severities respect Focus by design. Check the build carries the Time Sensitive capability (1.0.10 and later do) and that `RELAY_VISIBLE_ALERTS=true`. Nothing Allclear sends overrides the mute switch - see section 5.                                                                  |
 | Nothing appears on iOS until the app is opened                                        | A force-quit iOS app runs no background handler, and iOS never delivers the silent form to the app at all - section 4.2. `RELAY_VISIBLE_ALERTS=true` is required on iOS.                                                                                                                                                                                                           |
 | Nothing appears on Android and the log says `"sent":1`                                | The app was **force-stopped** (_Settings → Apps → Allclear → Force stop_), so Android delivers no data message to it. Opening the app once is enough. Also check the notification permission (Android 13+) is granted.                                                                                                                                                             |
-| A notification arrives while the phone is in a Focus mode                             | Check the Focus allows Allclear, and that the build does not carry the Time Sensitive capability (High/Disaster would then break through by design). A severity whose switch is off never notifies at all.                                                                                                                                                                         |
+| A notification arrives while the phone is in a Focus mode                             | Expected for a new High or Disaster problem: those are Time Sensitive. Check the Focus settings, or narrow `interruptionLevel()` to Disaster alone. A severity whose switch is off never notifies at all.                                                                                                                                                                          |
 | `Device store ... is not readable` at start                                           | `devices.json` is corrupt or has a foreign shape. Move it aside (registrations are lost; phones re-register on next launch) or restore it from a backup of the volume.                                                                                                                                                                                                             |
 | `LOG_PRETTY requested but pino-pretty is not installed`                               | Expected in the Docker image; set `LOG_PRETTY=false` or ignore. Logs are JSON.                                                                                                                                                                                                                                                                                                     |
 | Duplicate pushes on one phone                                                         | The phone is registered twice with different tokens (rare: a reinstall that produced a new token before the old one was reported dead). The stale token disappears on the first `Unregistered` answer from the provider.                                                                                                                                                           |

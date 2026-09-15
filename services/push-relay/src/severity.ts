@@ -79,11 +79,16 @@ export function parseStatus(input: unknown): EventStatus | null {
 export type InterruptionLevel = 'passive' | 'active' | 'time-sensitive' | 'critical';
 
 /**
- * APNs interruption level. Disaster problems break through Focus (critical,
- * when the entitlement is configured) or are Time Sensitive; High is Time
- * Sensitive; everything else is a normal alert. Recovery and update
- * notifications never use the critical level - they are important but do not
- * need to ring through a silenced phone.
+ * APNs interruption level. New Disaster and High problems are Time Sensitive,
+ * so they break through Focus modes and notification summaries on a build that
+ * carries the entitlement (the iOS app does, since 1.0.10). Everything else is
+ * a normal alert. Recovery and update notifications are never Time Sensitive -
+ * they are worth showing, never worth interrupting a Focus for.
+ *
+ * `criticalEnabled` would raise a new Disaster to the `critical` level, which
+ * also rings through the mute switch. Apple refused that entitlement for the
+ * iOS app twice, so APNS_CRITICAL stays false there; the flag remains for a
+ * deployment whose own build has been granted it.
  */
 export function interruptionLevel(
   severity: Severity,

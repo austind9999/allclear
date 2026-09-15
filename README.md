@@ -207,7 +207,7 @@ pnpm --filter @allclear/mobile exec cap open ios  # or: android
 ```
 
 Change the bundle id (`com.austind9999.allclear` in `apps/mobile/capacitor.config.ts`) to your own
-before you add the native projects. Signing, capabilities (push, time-sensitive and critical alerts),
+before you add the native projects. Signing, capabilities (push and time-sensitive),
 Firebase for Android, and internal distribution through TestFlight, Apple Business Manager and
 Microsoft Intune are covered step by step in [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
@@ -232,8 +232,8 @@ the board when the phone has not polled that host yet.
 That is the honest reading of "enforced on the device", and it has a price: a silent push depends
 on the app being woken, which iOS throttles in Low Power Mode and skips entirely for an app the
 user force-quit. Deployments that would rather guarantee the page set `RELAY_VISIBLE_ALERTS=true`
-and get OS-drawn, time-sensitive (and, where Apple grants the entitlement, critical) alerts that
-the device can no longer suppress. Per-user routing stays in Zabbix actions either way; the
+and get OS-drawn alerts the device can no longer suppress; new High and Disaster problems are Time
+Sensitive, so they break through Focus modes. Per-user routing stays in Zabbix actions either way; the
 trade-off is spelled out in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#divergences-from-the-handoff) and
 [`services/push-relay/README.md`](services/push-relay/README.md#42-silent-pushes-and-the-delivery-trade-off).

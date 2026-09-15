@@ -16,12 +16,25 @@
 	  Push. "development" is what a debug build and TestFlight use; Xcode
 	  rewrites it to "production" when exporting for the App Store or Apple
 	  Business Manager, so it does not need changing by hand.
-
-	  Time Sensitive and Critical Alerts are separate entitlements, and
-	  Critical Alerts is granted by Apple only on request - docs/DEPLOY.md 2.3
-	  covers both. Neither is added here yet.
 	-->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!--
+	  Time Sensitive. The relay already sends High and Disaster problems with
+	  interruption-level: time-sensitive (services/push-relay/src/severity.ts);
+	  without this entitlement iOS silently downgrades them to "active" and a
+	  Focus mode swallows them. With it, those two break through Focus and
+	  notification summaries. Recovery and update notifications do not - the
+	  relay never asks for the level on anything but a new problem at 4 or 5.
+
+	  No Apple approval is needed for this one. Critical Alerts, which would
+	  additionally ring through the mute switch, was refused for this app twice
+	  (2026-09-08 and 2026-09-13): the API is limited to apps that can enforce
+	  the permitted use themselves, and a general-purpose Zabbix client cannot
+	  stop an administrator labelling anything "Disaster". APNS_CRITICAL stays
+	  false on the relay - see docs/DEPLOY.md 2.3.
+	-->
+	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
 </dict>
 </plist>

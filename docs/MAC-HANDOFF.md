@@ -244,17 +244,18 @@ the `development` value in `App.entitlements`), `beta-reports-active = 1`,
 `get-task-allow = 0`, and a `keychain-access-groups` entry. A missing
 `keychain-access-groups` is the `-34018` failure described above.
 
-### Push and Critical Alerts
+### Push, Focus and the mute switch
 
-Time Sensitive alerts work once signing does. **Critical Alerts** additionally
-require an entitlement Apple grants only on request, per App ID. Until granted,
-`APNS_CRITICAL` in the relay must stay off. When it is granted, three things are
-needed together — the entitlement in `App.entitlements`, `APNS_CRITICAL=true`,
-and `.criticalAlert` added to the plugin's `requestAuthorization` options, which
-otherwise requests only `[.alert, .sound, .badge]`.
+**Time Sensitive** is in `App/App.entitlements` and needs no request to Apple;
+Xcode enables the capability on the App ID during a signed build. It lets the
+relay's new High and Disaster problems break through Focus modes. It does not
+override the ring/silent switch.
 
-Do not change the bundle id `com.austind9999.allclear`; a pending Critical
-Alerts request binds to one App ID, and changing it restarts the request.
+**Critical Alerts**, which would, was refused for this app twice (2026-09-08 and
+2026-09-13). The API is reserved for apps that can enforce a medical,
+home-security or public-safety use, and a general-purpose Zabbix client cannot.
+Do not re-apply. `APNS_CRITICAL` stays `false`; `docs/DEPLOY.md` 2.3 lists the
+alternatives for ringing a muted phone, none of which are app changes.
 
 `docs/DEPLOY.md` covers internal distribution and the relay in full.
 

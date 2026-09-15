@@ -176,22 +176,36 @@ same bundle id.
 
 **Capabilities.** Add these with the `+ Capability` button:
 
-| Capability                    | Setting                                                                                                                                                      |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Push Notifications            | on                                                                                                                                                           |
-| Background Modes              | tick **Remote notifications**                                                                                                                                |
-| Time Sensitive Notifications  | **off**, deliberately - the build ships without it, so iOS applies Focus to every Allclear push. Turn it on only if High/Disaster should break through Focus |
-| Critical Alerts (entitlement) | see below - only after Apple grants it                                                                                                                       |
+| Capability                    | Setting                                                                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Push Notifications            | on                                                                                                                          |
+| Background Modes              | tick **Remote notifications**                                                                                               |
+| Time Sensitive Notifications  | **on** - lets new High and Disaster problems break through Focus modes and notification summaries. No Apple approval needed |
+| Critical Alerts (entitlement) | **not available for this app** - see below                                                                                  |
 
-**Critical Alerts.** Critical alerts ring at full volume even in silent mode and need an entitlement
-Apple grants per app. Request it through the _Critical Alerts Notifications Entitlement_ form in your
-developer account (Account → _Additional resources_ → _Request an entitlement_), describing the
-on-call, safety-of-broadcast use case. When granted, add
-`com.apple.developer.usernotifications.critical-alerts` to `App/App.entitlements`, regenerate the
-provisioning profile, and set `APNS_CRITICAL=true` **and** `RELAY_VISIBLE_ALERTS=true` on the relay
-(a critical alert has to be a visible push - see 4.1.1). Without the entitlement the relay sends
-Disaster with the `time-sensitive` interruption level, which iOS downgrades to `active` unless the
-build also carries Time Sensitive Notifications (it does not); nothing else changes.
+**Time Sensitive.** `com.apple.developer.usernotifications.time-sensitive` is in
+`App/App.entitlements` and needs no request to Apple - Xcode enables the capability on the App ID
+during a signed build. It is what makes the relay's `interruption-level: time-sensitive` mean
+anything: without it iOS downgrades those pushes to `active` and a Focus mode swallows them. The
+relay asks for the level on **new** High and Disaster problems only, so recoveries and updates
+still respect Focus. To narrow it to Disaster alone, change `interruptionLevel()` in
+`services/push-relay/src/severity.ts` - it is one line, and no app change is needed.
+
+Time Sensitive does **not** override the ring/silent switch or the volume. Only Critical Alerts do.
+
+**Critical Alerts are not available for this app.** Apple refused the entitlement twice
+(2026-09-08, and again on 2026-09-13 under the Public Safety category): the API is reserved for
+apps that can _enforce_ a medical, home-security or public-safety use, and a general-purpose Zabbix
+client cannot - nothing stops an administrator labelling a disk-space warning "Disaster". Do not
+re-apply; better prose will not change the answer, because the objection is to the shape of the app
+rather than to the wording. `APNS_CRITICAL` stays `false`.
+
+To ring a muted phone anyway, the supported routes are outside this app: put Allclear in the
+_Allowed Apps_ list of the on-call Focus, wear an Apple Watch (it taps the wrist regardless of the
+mute switch), or add a Zabbix escalation step that places a call or SMS through a telephony
+provider from a contact with **Emergency Bypass** enabled. The last of those is the only way to
+break the mute switch that Apple leaves under the user's own control, and it escalates - a page
+nobody acknowledges becomes a phone call.
 
 **Info.plist.** Add the Face ID usage string, or the app will crash on the first biometric prompt:
 
@@ -373,10 +387,10 @@ The cost, honestly:
 - An iOS app the user **force-quit** from the app switcher runs no background handler at all -
   nothing appears until they open Allclear again. Android behaves the same way for an app that was
   **force-stopped** in system settings, though a merely backgrounded app is woken normally.
-- **Critical Alerts do not apply.** Not because the level is exclusive to a remote payload - it is
-  a property of the notification content either way - but because only the relay builds the
-  full-volume _critical sound_ that rings through the mute switch. `APNS_CRITICAL=true` therefore
-  has no effect unless `RELAY_VISIBLE_ALERTS=true` as well.
+- **Critical Alerts do not apply**, and for this app are not obtainable at all (section 2.3).
+  Where a deployment does hold the entitlement, the level is not the obstacle - it is a property of
+  the notification content either way - but only the relay builds the full-volume _critical sound_,
+  so `APNS_CRITICAL=true` has no effect unless `RELAY_VISIBLE_ALERTS=true` as well.
 - The iOS build must have **Background Modes → Remote notifications** (section 2.3); without it the
   background push wakes nothing.
 
