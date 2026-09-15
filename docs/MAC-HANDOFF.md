@@ -248,7 +248,7 @@ the `development` value in `App.entitlements`), `beta-reports-active = 1`,
 
 **Time Sensitive** is in `App/App.entitlements` and needs no request to Apple;
 Xcode enables the capability on the App ID during a signed build. It lets the
-relay's new High and Disaster problems break through Focus modes. It does not
+relay's new Disaster problems break through Focus modes. It does not
 override the ring/silent switch.
 
 **Critical Alerts**, which would, was refused for this app twice (2026-09-08 and

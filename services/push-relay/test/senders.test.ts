@@ -112,7 +112,7 @@ describe('buildApnsNotification', () => {
       expect(payload).not.toHaveProperty('message');
     });
 
-    it('uses time-sensitive for Disaster when critical alerts are not enabled', () => {
+    it('uses time-sensitive for a new Disaster problem when critical alerts are not enabled', () => {
       const payload = buildApnsNotification(TOKEN, disaster, config, VISIBLE).buildApnsOptions();
       expect(payload.aps['interruption-level']).toBe('time-sensitive');
       expect(payload.aps.sound).toBe('default');
@@ -129,7 +129,7 @@ describe('buildApnsNotification', () => {
       expect(payload.aps.sound).toEqual({ critical: 1, name: 'default', volume: 1 });
     });
 
-    it('never uses critical for a recovery, even for Disaster', () => {
+    it('never uses critical or time-sensitive for a recovery, even for Disaster', () => {
       const resolved: PushNotification = {
         ...disaster,
         status: 'RESOLVED',
@@ -141,15 +141,15 @@ describe('buildApnsNotification', () => {
         { ...config, critical: true },
         VISIBLE,
       ).buildApnsOptions();
-      expect(payload.aps['interruption-level']).toBe('time-sensitive');
+      expect(payload.aps['interruption-level']).toBe('active');
       expect(payload.aps.sound).toBe('default');
     });
 
-    it('maps High to time-sensitive and everything else to active', () => {
+    it('maps every severity below Disaster to active, High included', () => {
       const level = (severity: PushNotification['severity']) =>
         buildApnsNotification(TOKEN, { ...disaster, severity }, config, VISIBLE).buildApnsOptions()
           .aps['interruption-level'];
-      expect(level(4)).toBe('time-sensitive');
+      expect(level(4)).toBe('active');
       expect(level(3)).toBe('active');
       expect(level(2)).toBe('active');
       expect(level(1)).toBe('active');

@@ -232,8 +232,8 @@ the board when the phone has not polled that host yet.
 That is the honest reading of "enforced on the device", and it has a price: a silent push depends
 on the app being woken, which iOS throttles in Low Power Mode and skips entirely for an app the
 user force-quit. Deployments that would rather guarantee the page set `RELAY_VISIBLE_ALERTS=true`
-and get OS-drawn alerts the device can no longer suppress; new High and Disaster problems are Time
-Sensitive, so they break through Focus modes. Per-user routing stays in Zabbix actions either way; the
+and get OS-drawn alerts the device can no longer suppress. A new Disaster problem is Time Sensitive,
+so it breaks through Focus modes; everything else respects them. Per-user routing stays in Zabbix actions either way; the
 trade-off is spelled out in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#divergences-from-the-handoff) and
 [`services/push-relay/README.md`](services/push-relay/README.md#42-silent-pushes-and-the-delivery-trade-off).

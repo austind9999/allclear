@@ -79,26 +79,30 @@ export function parseStatus(input: unknown): EventStatus | null {
 export type InterruptionLevel = 'passive' | 'active' | 'time-sensitive' | 'critical';
 
 /**
- * APNs interruption level. New Disaster and High problems are Time Sensitive,
- * so they break through Focus modes and notification summaries on a build that
- * carries the entitlement (the iOS app does, since 1.0.10). Everything else is
- * a normal alert. Recovery and update notifications are never Time Sensitive -
- * they are worth showing, never worth interrupting a Focus for.
+ * APNs interruption level. Exactly one case is Time Sensitive: a **new
+ * Disaster problem**. On a build carrying the entitlement (the iOS app does,
+ * from 1.0.10) that breaks through Focus modes and notification summaries.
+ * Everything else - High, every lower severity, and every recovery or update
+ * including a Disaster one - is `active` and respects Focus.
  *
- * `criticalEnabled` would raise a new Disaster to the `critical` level, which
- * also rings through the mute switch. Apple refused that entitlement for the
- * iOS app twice, so APNS_CRITICAL stays false there; the flag remains for a
- * deployment whose own build has been granted it.
+ * High was Time Sensitive too until 1.0.10, as were Disaster recoveries and
+ * updates. Piercing a Focus is the strongest thing this relay can do to
+ * someone's evening, so it is reserved for the case that means a service is
+ * down right now; a recovery is good news and can wait for the next unlock.
+ *
+ * `criticalEnabled` raises that same case to `critical`, which also rings
+ * through the mute switch. Apple refused that entitlement for the iOS app
+ * twice, so APNS_CRITICAL stays false there; the flag remains for a deployment
+ * whose own build has been granted it.
  */
 export function interruptionLevel(
   severity: Severity,
   status: EventStatus,
   criticalEnabled: boolean,
 ): InterruptionLevel {
-  if (severity === 5) {
-    return criticalEnabled && status === 'PROBLEM' ? 'critical' : 'time-sensitive';
+  if (severity === 5 && status === 'PROBLEM') {
+    return criticalEnabled ? 'critical' : 'time-sensitive';
   }
-  if (severity === 4) return 'time-sensitive';
   return 'active';
 }
 

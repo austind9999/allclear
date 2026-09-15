@@ -176,20 +176,21 @@ same bundle id.
 
 **Capabilities.** Add these with the `+ Capability` button:
 
-| Capability                    | Setting                                                                                                                     |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Push Notifications            | on                                                                                                                          |
-| Background Modes              | tick **Remote notifications**                                                                                               |
-| Time Sensitive Notifications  | **on** - lets new High and Disaster problems break through Focus modes and notification summaries. No Apple approval needed |
-| Critical Alerts (entitlement) | **not available for this app** - see below                                                                                  |
+| Capability                    | Setting                                                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Push Notifications            | on                                                                                                                  |
+| Background Modes              | tick **Remote notifications**                                                                                       |
+| Time Sensitive Notifications  | **on** - lets a new Disaster problem break through Focus modes and notification summaries. No Apple approval needed |
+| Critical Alerts (entitlement) | **not available for this app** - see below                                                                          |
 
 **Time Sensitive.** `com.apple.developer.usernotifications.time-sensitive` is in
 `App/App.entitlements` and needs no request to Apple - Xcode enables the capability on the App ID
 during a signed build. It is what makes the relay's `interruption-level: time-sensitive` mean
 anything: without it iOS downgrades those pushes to `active` and a Focus mode swallows them. The
-relay asks for the level on **new** High and Disaster problems only, so recoveries and updates
-still respect Focus. To narrow it to Disaster alone, change `interruptionLevel()` in
-`services/push-relay/src/severity.ts` - it is one line, and no app change is needed.
+relay asks for the level on a **new Disaster problem** and nothing else, so High, every lower
+severity, and every recovery or update still respect Focus. Widening or narrowing that is one
+function - `interruptionLevel()` in `services/push-relay/src/severity.ts` - and needs a relay
+redeploy but no app change.
 
 Time Sensitive does **not** override the ring/silent switch or the volume. Only Critical Alerts do.
 

@@ -337,14 +337,18 @@ box is running in is never a guess.
 _Background Modes → Remote notifications_ (`docs/DEPLOY.md` section 2.3 lists the capabilities).
 Without it iOS delivers the background push to nothing and no notification is ever raised.
 
-**Time Sensitive notifications.** With `RELAY_VISIBLE_ALERTS=true` the relay sends **new** High
-and Disaster problems with `interruption-level: time-sensitive`, which breaks through Focus modes
-and notification summaries when the app carries the **Time Sensitive Notifications** capability
-(Xcode → _Signing & Capabilities → + Capability_; no Apple approval needed). The Allclear iOS build
-carries it from 1.0.10. Recoveries, updates and every lower severity are `active`, so they respect
-Focus - which is deliberate, and why the app has no quiet-hours setting of its own. To narrow this
-to Disaster alone, change `interruptionLevel()` in `src/severity.ts`; it is one line and needs no
-app change. In the silent mode the interruption level is not part of the payload at all - the app
+**Time Sensitive notifications.** With `RELAY_VISIBLE_ALERTS=true` the relay sends a **new Disaster
+problem** with `interruption-level: time-sensitive`, which breaks through Focus modes and
+notification summaries when the app carries the **Time Sensitive Notifications** capability (Xcode →
+_Signing & Capabilities → + Capability_; no Apple approval needed). The Allclear iOS build carries
+it from 1.0.10.
+
+That one case is the whole list. High, every lower severity, and every recovery or update are
+`active` and respect Focus - deliberate, and why the app has no quiet-hours setting of its own.
+Until 1.0.10 High was Time Sensitive as well, and so were Disaster recoveries; piercing a Focus is
+the strongest thing this relay can do to someone's evening, so it is now reserved for "a service is
+down right now". Change the rule in `interruptionLevel()` (`src/severity.ts`) - a relay redeploy, no
+app change. In the silent mode the interruption level is not part of the payload at all: the app
 raises the notification and the OS treats it as an ordinary local notification.
 
 Time Sensitive does **not** override the ring/silent switch or the volume. Only Critical Alerts do.
@@ -512,10 +516,10 @@ curl -s https://push.example.com/healthz
 | App shows `403 server_not_allowed` while registering                                  | The Zabbix origin is not in `ALLOWED_ZABBIX_SERVERS` (compare scheme, host **and** port), or it is `http://` and `ALLOW_HTTP_ZABBIX` is `false`.                                                                                                                                                                                                                                   |
 | App shows `403 invalid_session`                                                       | Zabbix rejected the session (expired, auto-logout, server upgrade). Signing in again re-registers.                                                                                                                                                                                                                                                                                 |
 | App shows `502 zabbix_unreachable`                                                    | The relay cannot reach the user's Zabbix: DNS, firewall, or a private CA the relay does not trust. Mount the CA and set `NODE_EXTRA_CA_CERTS=/keys/ca.pem`, or use a public certificate on Zabbix.                                                                                                                                                                                 |
-| Pushes arrive but do not break through Focus                                          | Only **new** High and Disaster problems are Time Sensitive; recoveries, updates and lower severities respect Focus by design. Check the build carries the Time Sensitive capability (1.0.10 and later do) and that `RELAY_VISIBLE_ALERTS=true`. Nothing Allclear sends overrides the mute switch - see section 5.                                                                  |
+| Pushes arrive but do not break through Focus                                          | Only a **new Disaster problem** is Time Sensitive; High, lower severities, recoveries and updates respect Focus by design. Check the build carries the Time Sensitive capability (1.0.10 and later do) and that `RELAY_VISIBLE_ALERTS=true`. Nothing Allclear sends overrides the mute switch - see section 5.                                                                     |
 | Nothing appears on iOS until the app is opened                                        | A force-quit iOS app runs no background handler, and iOS never delivers the silent form to the app at all - section 4.2. `RELAY_VISIBLE_ALERTS=true` is required on iOS.                                                                                                                                                                                                           |
 | Nothing appears on Android and the log says `"sent":1`                                | The app was **force-stopped** (_Settings → Apps → Allclear → Force stop_), so Android delivers no data message to it. Opening the app once is enough. Also check the notification permission (Android 13+) is granted.                                                                                                                                                             |
-| A notification arrives while the phone is in a Focus mode                             | Expected for a new High or Disaster problem: those are Time Sensitive. Check the Focus settings, or narrow `interruptionLevel()` to Disaster alone. A severity whose switch is off never notifies at all.                                                                                                                                                                          |
+| A notification arrives while the phone is in a Focus mode                             | Expected for a new Disaster problem: that one case is Time Sensitive. Anything else means the Focus is allowing Allclear through - check its settings. A severity whose switch is off never notifies at all.                                                                                                                                                                       |
 | `Device store ... is not readable` at start                                           | `devices.json` is corrupt or has a foreign shape. Move it aside (registrations are lost; phones re-register on next launch) or restore it from a backup of the volume.                                                                                                                                                                                                             |
 | `LOG_PRETTY requested but pino-pretty is not installed`                               | Expected in the Docker image; set `LOG_PRETTY=false` or ignore. Logs are JSON.                                                                                                                                                                                                                                                                                                     |
 | Duplicate pushes on one phone                                                         | The phone is registered twice with different tokens (rare: a reinstall that produced a new token before the old one was reported dead). The stale token disappears on the first `Unregistered` answer from the provider.                                                                                                                                                           |

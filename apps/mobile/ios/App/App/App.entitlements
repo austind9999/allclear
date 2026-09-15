@@ -20,12 +20,13 @@
 	<key>aps-environment</key>
 	<string>development</string>
 	<!--
-	  Time Sensitive. The relay already sends High and Disaster problems with
-	  interruption-level: time-sensitive (services/push-relay/src/severity.ts);
-	  without this entitlement iOS silently downgrades them to "active" and a
-	  Focus mode swallows them. With it, those two break through Focus and
-	  notification summaries. Recovery and update notifications do not - the
-	  relay never asks for the level on anything but a new problem at 4 or 5.
+	  Time Sensitive. The relay marks exactly one case
+	  interruption-level: time-sensitive - a NEW DISASTER PROBLEM
+	  (services/push-relay/src/severity.ts). Without this entitlement iOS
+	  silently downgrades it to "active" and a Focus mode swallows it; with it,
+	  that one case breaks through Focus and notification summaries. High,
+	  every lower severity, and every recovery or update stay "active" and
+	  respect Focus.
 
 	  No Apple approval is needed for this one. Critical Alerts, which would
 	  additionally ring through the mute switch, was refused for this app twice

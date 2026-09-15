@@ -67,12 +67,21 @@ describe('parseStatus', () => {
 });
 
 describe('interruptionLevel', () => {
-  it('follows the severity ladder', () => {
-    expect(interruptionLevel(5, 'PROBLEM', true)).toBe('critical');
+  it('reserves Time Sensitive for a new Disaster problem', () => {
     expect(interruptionLevel(5, 'PROBLEM', false)).toBe('time-sensitive');
-    expect(interruptionLevel(5, 'RESOLVED', true)).toBe('time-sensitive');
-    expect(interruptionLevel(5, 'UPDATE', true)).toBe('time-sensitive');
-    expect(interruptionLevel(4, 'PROBLEM', true)).toBe('time-sensitive');
+    expect(interruptionLevel(5, 'PROBLEM', true)).toBe('critical');
+  });
+
+  it('leaves a Disaster recovery or update to Focus', () => {
+    // Good news, and an update to something already known. Neither is worth
+    // breaking a Sleep Focus for.
+    expect(interruptionLevel(5, 'RESOLVED', true)).toBe('active');
+    expect(interruptionLevel(5, 'UPDATE', true)).toBe('active');
+  });
+
+  it('leaves High and below to Focus, problems included', () => {
+    // High was Time Sensitive until 1.0.10; only Disaster pierces a Focus now.
+    expect(interruptionLevel(4, 'PROBLEM', true)).toBe('active');
     expect(interruptionLevel(3, 'PROBLEM', true)).toBe('active');
     expect(interruptionLevel(0, 'PROBLEM', true)).toBe('active');
   });
