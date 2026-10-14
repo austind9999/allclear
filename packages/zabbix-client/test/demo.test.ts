@@ -111,8 +111,12 @@ describe('demo transport: reads', () => {
     }
     const hosts = await client.getHosts();
     expect(hosts.length).toBeGreaterThanOrEqual(40);
-    expect(hosts.every((h) => h.enabled)).toBe(true); // filter status 0 honoured
-    expect(hosts.some((h) => h.host === 'kxyz-tx-legacy')).toBe(false);
+    // host.get is deliberately unfiltered by status: a disabled host comes back
+    // carrying enabled:false so the model can hide its problems the way Zabbix
+    // does, without confusing it for a host the problem join could not resolve.
+    const legacy = hosts.find((h) => h.host === 'kxyz-tx-legacy');
+    expect(legacy?.enabled).toBe(false);
+    expect(hosts.filter((h) => h.enabled).length).toBe(hosts.length - 1);
     const tx = hosts.find((h) => h.host === 'kxyz-tx-01');
     expect(tx?.templates).toEqual(['Nautel NV by SNMP']);
     expect(tx?.groups.map((g) => g.name)).toEqual(['KXYZ Transmitter Site']);

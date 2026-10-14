@@ -18,6 +18,7 @@ import type {
   InterfaceKind,
   Maintenance,
   Problem,
+  ProblemHostRef,
   Severity,
   Suppression,
   TimelineEvent,
@@ -748,7 +749,7 @@ function buildHeadline(
 
 /** Everything the screens read. Computed on every poll; never stored. */
 export function derive(input: DeriveInput): Derived {
-  const { hosts, problems, events, boards, kinds, now, hostGroups } = input;
+  const { hosts, boards, kinds, now, hostGroups } = input;
   const users = indexUsers(input.users);
   const compiled = compileKinds(kinds);
   const order = kindOrder(kinds);
@@ -761,8 +762,16 @@ export function derive(input: DeriveInput): Derived {
   const hostViews: HostView[] = [];
   const hostsById = new Map<string, HostView>();
   const hostsByBoard = new Map<string, HostView[]>();
+  // Disabled in Zabbix: no view, no board, no place in `total`, exactly as the
+  // Zabbix front end treats it. Kept by id so the problems it still owns can be
+  // told apart from problems whose host could not be resolved at all.
+  const disabledHostIds = new Set<string>();
   const windows = input.maintenances;
   for (const host of hosts) {
+    if (!host.enabled) {
+      disabledHostIds.add(host.hostid);
+      continue;
+    }
     const kind = kindOf(host, compiled);
     const assignment = assignHost(host, kind, prepared);
     const boardName =
@@ -776,6 +785,20 @@ export function derive(input: DeriveInput): Derived {
     if (list) list.push(view);
     else hostsByBoard.set(view.boardId, [view]);
   }
+
+  // Zabbix stops listing a problem the moment its host is disabled, and the app
+  // follows: hidden only when every host the problem names is one Zabbix told us
+  // is disabled.
+  //
+  // Deliberately not "every named host is missing from the host list". That
+  // would also swallow the problems the unknown bucket exists to catch - a
+  // trigger naming a hostid `host.get` never returned, which is a broken join,
+  // not a disabled host. Hiding those would turn a visibly wrong count into an
+  // invisibly wrong one, which for a monitoring app is the worse failure.
+  const onlyOnDisabledHosts = (refs: readonly ProblemHostRef[]): boolean =>
+    refs.length > 0 && refs.every((r) => disabledHostIds.has(r.hostid));
+  const problems = input.problems.filter((p) => !onlyOnDisabledHosts(p.hosts));
+  const events = input.events.filter((e) => !onlyOnDisabledHosts(e.hosts));
 
   // problems → views, attached to every host they name
   const problemViews = problems.map((p) => buildProblemView(p, hostsById, now, users));

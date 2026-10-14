@@ -419,8 +419,10 @@ describe('reads', () => {
       ],
       selectParentTemplates: ['name'],
       selectInterfaces: ['ip', 'dns', 'type', 'main', 'useip'],
-      filter: { status: 0 },
     });
+    // Disabled hosts have to come back, carrying status, so the model can tell
+    // "Zabbix is not monitoring this" from "the join could not resolve it".
+    expect(p7.filter).toBeUndefined();
 
     const host6: ZbxHost = {
       ...host7,

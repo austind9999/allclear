@@ -390,7 +390,11 @@ export function createClient(options: ZabbixClientOptions): ZabbixClient {
           [groupSelect]: ['groupid', 'name'],
           selectParentTemplates: ['name'],
           selectInterfaces: ['ip', 'dns', 'type', 'main', 'useip'],
-          filter: { status: 0 },
+          // Deliberately unfiltered by status. Asking only for monitored hosts
+          // made a disabled host indistinguishable from one the join could not
+          // resolve, and the two need opposite treatment: a disabled host's
+          // problems are hidden to match Zabbix, an unresolvable one's are
+          // surfaced. `Host.enabled` carries the distinction to the model.
         },
         true,
       );

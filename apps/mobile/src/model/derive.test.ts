@@ -586,6 +586,81 @@ describe('derive · problems', () => {
     expect(pv.suppressLabel).toBeNull();
   });
 
+  // Disabling a host in Zabbix removes its problems from Monitoring -> Problems.
+  // The app used to keep showing them: host.get asked for status 0 only, so a
+  // disabled host vanished from the host list while problem.get still returned
+  // its problems, which then surfaced as "N problems on N systems that are not
+  // in your Zabbix host list".
+  describe('a host disabled in Zabbix', () => {
+    const off = mkHost({
+      hostid: 'hoff',
+      name: 'mediaconverter-01',
+      groups: ['Network'],
+      enabled: false,
+    });
+    const offRef: ProblemHostRef = {
+      hostid: 'hoff',
+      host: 'mediaconverter-01',
+      name: 'mediaconverter-01',
+    };
+
+    it('is not a host, and its problems are gone rather than stray', () => {
+      const d = run({
+        hosts: [...hosts, off],
+        problems: [mkProblem({ eventid: 'onDisabled', severity: 4, hosts: [offRef] })],
+      });
+      expect(d.problemsById.has('onDisabled')).toBe(false);
+      expect(d.hostViews.some((h) => h.hostid === 'hoff')).toBe(false);
+      expect(d.unknown.systems).toEqual([]);
+      expect(d.unknown.note).toBeNull();
+      // the six enabled hosts, all healthy - the disabled one is not a system
+      expect(d.total).toBe(6);
+      expect(d.healthy).toBe(6);
+    });
+
+    it('does not take a problem it shares with an enabled host', () => {
+      const d = run({
+        hosts: [...hosts, off],
+        problems: [
+          mkProblem({
+            eventid: 'shared',
+            severity: 4,
+            hosts: [offRef, { hostid: 'h3', host: 'core-sw-01', name: 'core-sw-01' }],
+          }),
+        ],
+      });
+      expect(d.problemsById.has('shared')).toBe(true);
+      expect(must(d.problemsById.get('shared')).counted).toBe(true);
+    });
+
+    it('keeps its events out of the timeline', () => {
+      const d = run({
+        hosts: [...hosts, off],
+        events: [mkEvent({ eventid: 'e-off', clock: NOW - 60, hosts: [offRef] })],
+      });
+      expect(d.timeline.some((t) => t.id.startsWith('e-off'))).toBe(false);
+    });
+
+    // The distinction that matters: "Zabbix is not monitoring this host" is not
+    // the same as "the problem named a hostid nothing resolved". Hiding the
+    // second would turn a visibly wrong count into an invisibly wrong one.
+    it('does not hide a problem whose hostid resolves to nothing at all', () => {
+      const d = run({
+        hosts: [...hosts, off],
+        problems: [
+          mkProblem({
+            eventid: 'ghost',
+            severity: 4,
+            hosts: [{ hostid: 'zz', host: 'ghost-01', name: 'ghost-01' }],
+          }),
+        ],
+      });
+      expect(d.problemsById.has('ghost')).toBe(true);
+      expect(d.unknown.systems.map((s) => s.name)).toEqual(['ghost-01']);
+      expect(d.total).toBe(7);
+    });
+  });
+
   it('copes with problems whose host is unknown or missing', () => {
     const d = run({
       problems: [
