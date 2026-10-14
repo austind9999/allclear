@@ -4,10 +4,23 @@
  * Pull-to-refresh is gesture-only (touch): when the list is scrolled to the top
  * and the finger drags down more than 70 px, `onRefresh` runs and a small
  * "Refreshing…" line shows until it resolves.
+ *
+ * Every gesture is classified once, on the first move that travels more than
+ * SLOP, and the classification holds until the finger lifts. Anything that is
+ * not an unambiguous downward drag from the very top is a scroll, and a scroll
+ * is left entirely to the browser. This matters on iOS: WebKit takes a gesture
+ * over as soon as it decides the container is scrolling and then sends
+ * `touchcancel` instead of `touchend`, so a handler that only listens for
+ * `touchend` never learns the gesture ended and carries its state into the next
+ * one.
  */
 import { useCallback, useRef, useState, type ReactNode, type TouchEvent } from 'react';
 
 const THRESHOLD = 70;
+/** Movement below this is jitter, not an intent to pull. */
+const SLOP = 8;
+
+type Gesture = 'none' | 'undecided' | 'pull' | 'scroll';
 
 export default function Screen({
   children,
@@ -25,31 +38,48 @@ export default function Screen({
   label?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const startY = useRef<number | null>(null);
+  const startY = useRef(0);
+  const gesture = useRef<Gesture>('none');
   const [pull, setPull] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
   const onTouchStart = useCallback(
     (e: TouchEvent) => {
+      // Reset first, unconditionally: the previous gesture may have ended in a
+      // `touchcancel` that this component never saw.
+      gesture.current = 'none';
+      setPull(0);
       if (!onRefresh || refreshing) return;
       const el = ref.current;
-      if (el && el.scrollTop <= 0) startY.current = e.touches[0]?.clientY ?? null;
-      else startY.current = null;
+      const y = e.touches[0]?.clientY;
+      if (!el || y === undefined || el.scrollTop > 0) return;
+      startY.current = y;
+      gesture.current = 'undecided';
     },
     [onRefresh, refreshing],
   );
 
   const onTouchMove = useCallback((e: TouchEvent) => {
-    if (startY.current === null) return;
-    const y = e.touches[0]?.clientY ?? 0;
+    const g = gesture.current;
+    if (g !== 'undecided' && g !== 'pull') return;
+    const y = e.touches[0]?.clientY;
+    if (y === undefined) return;
     const delta = y - startY.current;
-    setPull(delta > 0 ? Math.min(delta, THRESHOLD * 1.5) : 0);
+    if (delta <= 0) {
+      // Upward at any point means the finger is scrolling the list. Stand
+      // down for the rest of the gesture and never look at it again.
+      gesture.current = 'scroll';
+      setPull(0);
+      return;
+    }
+    if (g === 'undecided' && delta < SLOP) return;
+    gesture.current = 'pull';
+    setPull(Math.min(delta, THRESHOLD * 1.5));
   }, []);
 
   const onTouchEnd = useCallback(async () => {
-    if (startY.current === null) return;
-    const shouldRefresh = pull >= THRESHOLD;
-    startY.current = null;
+    const shouldRefresh = gesture.current === 'pull' && pull >= THRESHOLD;
+    gesture.current = 'none';
     setPull(0);
     if (shouldRefresh && onRefresh) {
       setRefreshing(true);
@@ -60,6 +90,11 @@ export default function Screen({
       }
     }
   }, [pull, onRefresh]);
+
+  const onTouchCancel = useCallback(() => {
+    gesture.current = 'none';
+    setPull(0);
+  }, []);
 
   const variantClass =
     variant === 'detail'
@@ -79,6 +114,7 @@ export default function Screen({
       onTouchStart={onRefresh ? onTouchStart : undefined}
       onTouchMove={onRefresh ? onTouchMove : undefined}
       onTouchEnd={onRefresh ? onTouchEnd : undefined}
+      onTouchCancel={onRefresh ? onTouchCancel : undefined}
     >
       {/*
         Only while the gesture is live. A permanently mounted zero-height
