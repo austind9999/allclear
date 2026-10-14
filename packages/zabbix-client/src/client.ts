@@ -364,12 +364,21 @@ export function createClient(options: ZabbixClientOptions): ZabbixClient {
           triggerids,
           selectHosts: ['hostid', 'host', 'name'],
           expandDescription: true,
-          output: ['triggerid', 'description', 'manual_close', 'priority', 'url'],
+          output: ['triggerid', 'description', 'manual_close', 'priority', 'status', 'url'],
         },
         true,
       );
       const byId = new Map(triggers.map((t) => [t.triggerid, t]));
-      return recoverHostsFromEvents(problems.map((p) => normalizeProblem(p, byId.get(p.objectid))));
+      // Disabling a trigger takes its problems out of Monitoring → Problems,
+      // but `problem.get` keeps returning them, so the app has to apply the
+      // same rule. Same shape as the disabled-host rule in the mobile model:
+      // act only on a trigger the server actually described as disabled.
+      //
+      // A trigger id `trigger.get` did not answer for is left alone. That is a
+      // deleted trigger or a join that failed, and the problem still needs to
+      // reach the unknown bucket rather than disappear.
+      const live = problems.filter((p) => byId.get(p.objectid)?.status !== '1');
+      return recoverHostsFromEvents(live.map((p) => normalizeProblem(p, byId.get(p.objectid))));
     },
 
     async getHosts(): Promise<Host[]> {

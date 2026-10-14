@@ -312,8 +312,42 @@ describe('reads', () => {
       triggerids: ['500001', '500002'],
       selectHosts: ['hostid', 'host', 'name'],
       expandDescription: true,
-      output: ['triggerid', 'description', 'manual_close', 'priority', 'url'],
+      output: ['triggerid', 'description', 'manual_close', 'priority', 'status', 'url'],
     });
+  });
+
+  // Disabling a trigger removes its problems from Monitoring → Problems, but
+  // problem.get keeps returning them, so the client applies the same rule.
+  it('getProblems drops problems whose trigger Zabbix reports as disabled', async () => {
+    const problems = [
+      problem({ eventid: '1', objectid: '500001' }),
+      problem({ eventid: '2', objectid: '500002' }),
+      problem({ eventid: '3', objectid: '500003' }),
+    ];
+    const triggers: ZbxTrigger[] = [
+      { triggerid: '500001', description: 'live', priority: '3', manual_close: '0', status: '0' },
+      { triggerid: '500002', description: 'off', priority: '3', manual_close: '0', status: '1' },
+      // no row for 500003: a deleted trigger or a failed join, not a disabled
+      // one - it has to survive so the unknown bucket can account for it
+    ];
+    const { client } = await loggedIn('7.0.9', {
+      results: { 'problem.get': problems, 'trigger.get': triggers },
+    });
+    const out = await client.getProblems();
+    expect(out.map((p) => p.eventid)).toEqual(['1', '3']);
+  });
+
+  // A 6.0 server asked for an output it does not know simply omits the field;
+  // absent must not read as disabled or every problem would vanish.
+  it('getProblems keeps problems when the server omits trigger status', async () => {
+    const problems = [problem({ eventid: '1', objectid: '500001' })];
+    const triggers: ZbxTrigger[] = [
+      { triggerid: '500001', description: 'no status field', priority: '3', manual_close: '0' },
+    ];
+    const { client } = await loggedIn('7.0.9', {
+      results: { 'problem.get': problems, 'trigger.get': triggers },
+    });
+    expect((await client.getProblems()).map((p) => p.eventid)).toEqual(['1']);
   });
 
   it('getProblems skips trigger.get when there are no problems', async () => {

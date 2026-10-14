@@ -449,6 +449,9 @@ export function createDemoTransport(options: DemoOptions = {}): DemoTransport {
         description: p.trigger.description,
         priority: p.severity,
         manual_close: p.trigger.manual_close,
+        // The demo has no disabled triggers; answer the field the real server
+        // answers so a client that filters on it behaves the same here.
+        status: '0',
         url: p.trigger.url,
         hosts: [hostRef(p.hostid)],
       });

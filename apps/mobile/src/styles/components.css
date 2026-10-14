@@ -164,6 +164,12 @@
   font-family: var(--font-heading);
   font-size: 20px;
   line-height: 1.2;
+  /* Trigger names, host names and operational data arrive as long unbroken
+     tokens - a dotted FQDN offers no break opportunity of its own, so without
+     this the text runs outside the card. Matches .problem-desc on the same
+     screen. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .stat__value--text {
   font-family: var(--font-body);

@@ -177,6 +177,8 @@ export interface ZbxTrigger {
   priority: string;
   /** '1' when the trigger allows manual close */
   manual_close: string;
+  /** '0' enabled, '1' disabled. Absent on a server that was not asked for it. */
+  status?: string;
   url?: string;
   hosts?: Pick<ZbxHost, 'hostid' | 'host' | 'name'>[];
 }
