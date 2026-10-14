@@ -96,7 +96,7 @@ pnpm check
 ```
 
 `pnpm check` runs the private-data guard, typecheck, lint, format check, the
-full test suite and the production build. Expect exit 0 and **736 tests**. If it
+full test suite and the production build. Expect exit 0 and **738 tests**. If it
 does not pass, stop — a native build on top of a broken web build only confuses
 the diagnosis.
 
