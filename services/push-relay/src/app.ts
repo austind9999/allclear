@@ -8,6 +8,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import Fastify from 'fastify';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { RelayConfig } from './config.js';
+import { isEasCritical, parseHostGroups } from './eas.js';
 import { Notifier } from './notify.js';
 import type { NotifierOptions } from './notify.js';
 import { TokenBucketLimiter } from './rateLimit.js';
@@ -20,7 +21,10 @@ import type { SessionVerifier } from './zabbix.js';
 import { parseDevicePrefs } from './notifyFilter.js';
 
 export interface AppOptions {
-  config: Pick<RelayConfig, 'webhookSecret' | 'allowedZabbixServers' | 'allowHttpZabbix'>;
+  config: Pick<
+    RelayConfig,
+    'webhookSecret' | 'allowedZabbixServers' | 'allowHttpZabbix' | 'easHostGroups'
+  >;
   store: DeviceStore;
   verifier: SessionVerifier;
   senders: Senders;
@@ -82,6 +86,8 @@ interface NotifyBody {
   recipient: string;
   server?: string;
   boardHint?: string;
+  /** {TRIGGER.HOSTGROUP.NAME}: the event's host groups, separated by ", ". */
+  groups?: string;
 }
 
 const notifySchema = {
@@ -98,6 +104,7 @@ const notifySchema = {
       recipient: { type: 'string', minLength: 1, maxLength: 256 },
       server: { type: 'string', maxLength: 2048 },
       boardHint: { type: 'string', maxLength: 256 },
+      groups: { type: 'string', maxLength: 2048 },
     },
   },
 } as const;
@@ -435,6 +442,12 @@ export function buildApp(options: AppOptions): FastifyInstance {
         recipient: body.recipient,
         server,
         ...(body.boardHint ? { boardHint: body.boardHint } : {}),
+        // Decided here, from config, and never from anything the caller asserts
+        // directly: the webhook sends group names, the relay owns the list that
+        // makes a group count.
+        ...(isEasCritical(parseHostGroups(body.groups), config.easHostGroups)
+          ? { easCritical: true }
+          : {}),
       });
       return reply.code(200).send({ sent: result.sent, failed: result.failed });
     },

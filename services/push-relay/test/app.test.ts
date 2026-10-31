@@ -299,6 +299,48 @@ describe('POST /notify - routing', () => {
     expect(t.android.tokens()).toEqual([FCM_TOKEN]);
   });
 
+  // The relay decides whether an event may ring through a silenced phone, from
+  // its own EAS_HOST_GROUPS. The webhook only reports which groups the event
+  // came from; it cannot assert the verdict.
+  it('marks a Disaster from a configured EAS group as critical-eligible', async () => {
+    const t = open({ easHostGroups: ['Transmitters'] });
+    await seed(t);
+
+    await notify(t, {
+      recipient: ADA.username,
+      severity: 'Disaster',
+      status: '1',
+      groups: 'KXYZ, Transmitters',
+    });
+    expect(t.ios.calls[0]?.notification.easCritical).toBe(true);
+  });
+
+  it('leaves a Disaster from any other group ineligible', async () => {
+    const t = open({ easHostGroups: ['Transmitters'] });
+    await seed(t);
+
+    await notify(t, {
+      recipient: ADA.username,
+      severity: 'Disaster',
+      status: '1',
+      groups: 'Printers & copiers',
+    });
+    expect(t.ios.calls[0]?.notification.easCritical).toBeUndefined();
+  });
+
+  it('leaves every event ineligible when no EAS groups are configured', async () => {
+    const t = open();
+    await seed(t);
+
+    await notify(t, {
+      recipient: ADA.username,
+      severity: 'Disaster',
+      status: '1',
+      groups: 'Transmitters',
+    });
+    expect(t.ios.calls[0]?.notification.easCritical).toBeUndefined();
+  });
+
   it('passes the parsed notification to the sender', async () => {
     const t = open();
     await seed(t);

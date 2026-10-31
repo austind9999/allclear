@@ -99,6 +99,7 @@ export class Notifier {
       severity: req.severity,
       status: req.status,
       ...(req.boardHint ? { boardHint: req.boardHint } : {}),
+      ...(req.easCritical ? { easCritical: true } : {}),
     };
 
     const outcomes = await Promise.all(devices.map((d) => this.sendOne(d, notification)));

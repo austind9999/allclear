@@ -118,15 +118,28 @@ describe('buildApnsNotification', () => {
       expect(payload.aps.sound).toBe('default');
     });
 
-    it('uses critical with a critical sound for Disaster problems when enabled', () => {
+    it('uses critical with a critical sound for an EAS Disaster problem when enabled', () => {
+      const payload = buildApnsNotification(
+        TOKEN,
+        { ...disaster, easCritical: true },
+        { ...config, critical: true },
+        VISIBLE,
+      ).buildApnsOptions();
+      expect(payload.aps['interruption-level']).toBe('critical');
+      expect(payload.aps.sound).toEqual({ critical: 1, name: 'default', volume: 1 });
+    });
+
+    // A Disaster on something outside the EAS groups - a printer an operator
+    // raised to Disaster - pierces a Focus but never a silenced phone.
+    it('keeps a non-EAS Disaster at time-sensitive with an ordinary sound', () => {
       const payload = buildApnsNotification(
         TOKEN,
         disaster,
         { ...config, critical: true },
         VISIBLE,
       ).buildApnsOptions();
-      expect(payload.aps['interruption-level']).toBe('critical');
-      expect(payload.aps.sound).toEqual({ critical: 1, name: 'default', volume: 1 });
+      expect(payload.aps['interruption-level']).toBe('time-sensitive');
+      expect(payload.aps.sound).toBe('default');
     });
 
     it('never uses critical or time-sensitive for a recovery, even for Disaster', () => {

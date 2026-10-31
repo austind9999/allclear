@@ -21,11 +21,16 @@ import { hostLabel, roleLabel } from './SignInScreen';
 import '@/styles/settings.css';
 
 /**
- * Shown next to a severity switch while it is on. There is one rule - a switch
- * that is on pushes - and silencing by time of day is the phone's Focus mode,
- * so no severity claims to ring through anything here.
+ * Shown next to a severity switch while it is on. Silencing by time of day is
+ * the phone's Focus mode, so no severity claims in-app quiet hours.
+ *
+ * Disaster is the one level that carries the Time Sensitive interruption level
+ * on a new problem, so it says so rather than claiming Focus applies when it
+ * does not. Neither label promises a sound on a silenced phone: that needs
+ * Apple's Critical Alerts entitlement, which this build does not hold.
  */
 const NOTIF_RULE = 'Push · Focus applies';
+const DISASTER_RULE = 'Push · breaks through Focus';
 
 const DEMO_OPTIONS: { key: DemoScenario; label: string }[] = [
   { key: 'all-clear', label: 'All clear' },
@@ -218,15 +223,22 @@ export default function SettingsScreen() {
               onChange={() => toggleNotif(key)}
               label={SEV_KEY_LABEL[key]}
               lead={<SevMark color={severityVar(key)} />}
-              right={<span className="meta">{on ? NOTIF_RULE : 'Off'}</span>}
+              right={
+                <span className="meta">
+                  {on ? (key === 'disaster' ? DISASTER_RULE : NOTIF_RULE) : 'Off'}
+                </span>
+              }
             />
           );
         })}
         <p className="settings-note">
           Silencing follows the Focus mode on your iPhone. There are no in-app quiet hours: a
-          severity that is switched on pushes at any hour, and Focus decides whether the phone
-          sounds. The button below sends a real push to this phone through the relay, at the highest
-          severity you have switched on; on the web it shows an in-app preview.
+          severity that is switched on pushes at any hour. A new Disaster problem breaks through a
+          Focus; every other severity, and every recovery, waits for it. Ringing through the
+          ring/silent switch is reserved for Disaster problems on the EAS transmitter groups and
+          needs Apple's Critical Alerts entitlement, which this build does not hold. The button
+          below sends a real push to this phone through the relay, at the highest severity you have
+          switched on; on the web it shows an in-app preview.
         </p>
         <button
           type="button"

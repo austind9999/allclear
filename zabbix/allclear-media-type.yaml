@@ -16,6 +16,9 @@ zabbix_export:
           name: eventid
           value: '{EVENT.ID}'
         -
+          name: host_groups
+          value: '{TRIGGER.HOSTGROUP.NAME}'
+        -
           name: hostname
           value: '{HOST.NAME}'
         -
@@ -50,13 +53,13 @@ zabbix_export:
         // the phones the recipient registered from the app. ES5 only (Zabbix runs Duktape).
         //
         // Body sent to <relay_url>/notify (header x-allclear-secret carries the secret):
-        //   { eventid, hostname, severity, subject, message, status, recipient, server? }
+        //   { eventid, hostname, severity, subject, message, status, recipient, server?, groups? }
         // status is {EVENT.VALUE} ('1' problem, '0' recovery) or 'UPDATE' when
         // {EVENT.UPDATE.STATUS} is '1'. Anything but HTTP 2xx throws, so Zabbix marks the
         // alert as failed and retries per the media type's "Attempts" setting.
         var Allclear = {
             NOTIFY_PATH: '/notify',
-            LIMITS: { eventid: 64, hostname: 512, subject: 1024, message: 4096, recipient: 256, server: 2048 },
+            LIMITS: { eventid: 64, hostname: 512, subject: 1024, message: 4096, recipient: 256, server: 2048, host_groups: 2048 },
             params: {},
 
             setParams: function (params) {
@@ -123,7 +126,11 @@ zabbix_export:
                     subject: Allclear.clip(p.subject, L.subject),
                     message: Allclear.clip(p.message, L.message),
                     status: Allclear.status(),
-                    recipient: Allclear.clip(p.recipient.trim(), L.recipient)
+                    recipient: Allclear.clip(p.recipient.trim(), L.recipient),
+                    // The relay decides from its own EAS_HOST_GROUPS whether a
+                    // Disaster here may ring through a silenced phone. This only
+                    // reports where the event came from.
+                    groups: Allclear.clip(p.host_groups, L.host_groups)
                 };
                 var server = Allclear.clip(typeof p.server === 'string' ? p.server.trim() : '', L.server);
                 if (server !== '') {

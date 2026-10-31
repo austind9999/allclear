@@ -96,7 +96,7 @@ pnpm check
 ```
 
 `pnpm check` runs the private-data guard, typecheck, lint, format check, the
-full test suite and the production build. Expect exit 0 and **744 tests**. If it
+full test suite and the production build. Expect exit 0 and **755 tests**. If it
 does not pass, stop — a native build on top of a broken web build only confuses
 the diagnosis.
 
@@ -251,11 +251,13 @@ Xcode enables the capability on the App ID during a signed build. It lets the
 relay's new Disaster problems break through Focus modes. It does not
 override the ring/silent switch.
 
-**Critical Alerts**, which would, was refused for this app twice (2026-09-08 and
-2026-09-13). The API is reserved for apps that can enforce a medical,
-home-security or public-safety use, and a general-purpose Zabbix client cannot.
-Do not re-apply. `APNS_CRITICAL` stays `false`; `docs/DEPLOY.md` 2.3 lists the
-alternatives for ringing a muted phone, none of which are app changes.
+**Critical Alerts**, which would, was refused twice (2026-09-08 and 2026-09-13)
+because severity alone did not enforce the use Apple requires. The relay now
+narrows it to a new Disaster on a host group named in `EAS_HOST_GROUPS` - the
+transmitter groups carrying EAS - so a third application can argue from the
+code path rather than the wording. `APNS_CRITICAL` stays `false` and the build
+carries no Critical Alerts key until Apple grants it; `docs/DEPLOY.md` 2.3 has
+the rule and the alternatives for ringing a muted phone meanwhile.
 
 `docs/DEPLOY.md` covers internal distribution and the relay in full.
 

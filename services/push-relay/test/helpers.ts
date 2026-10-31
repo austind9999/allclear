@@ -85,6 +85,8 @@ export interface TestApp {
 export interface TestAppOptions {
   allowedZabbixServers?: string[] | null;
   allowHttpZabbix?: boolean;
+  /** Host groups whose Disaster problems may qualify as critical. Default: none. */
+  easHostGroups?: string[];
   /** Which platforms have a sender configured. Default: both. */
   platforms?: Platform[];
   sessions?: Record<string, VerifiedUser>;
@@ -115,6 +117,7 @@ export function makeApp(options: TestAppOptions = {}): TestApp {
       webhookSecret: SECRET,
       allowedZabbixServers: options.allowedZabbixServers ?? null,
       allowHttpZabbix: options.allowHttpZabbix ?? false,
+      easHostGroups: options.easHostGroups ?? [],
     },
     store,
     verifier,
@@ -160,6 +163,8 @@ export interface NotifyInput {
   recipient?: string;
   server?: string;
   boardHint?: string;
+  /** {TRIGGER.HOSTGROUP.NAME} as the webhook sends it. */
+  groups?: string;
 }
 
 /** POST /notify with the right secret unless `secret` is overridden. */
@@ -180,6 +185,7 @@ export async function notify(t: TestApp, input: NotifyInput = {}, secret: string
       recipient: input.recipient ?? ADA.username,
       ...(input.server ? { server: input.server } : {}),
       ...(input.boardHint ? { boardHint: input.boardHint } : {}),
+      ...(input.groups ? { groups: input.groups } : {}),
     },
   });
 }

@@ -55,7 +55,7 @@ export function buildApnsNotification(
     });
   }
 
-  const level = interruptionLevel(n.severity, n.status, config.critical);
+  const level = interruptionLevel(n.severity, n.status, config.critical, n.easCritical);
   const sound =
     level === 'critical' ? { critical: 1 as const, name: 'default', volume: 1 } : 'default';
   return new Notification(deviceToken, {

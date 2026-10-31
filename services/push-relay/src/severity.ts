@@ -90,18 +90,24 @@ export type InterruptionLevel = 'passive' | 'active' | 'time-sensitive' | 'criti
  * someone's evening, so it is reserved for the case that means a service is
  * down right now; a recovery is good news and can wait for the next unlock.
  *
- * `criticalEnabled` raises that same case to `critical`, which also rings
- * through the mute switch. Apple refused that entitlement for the iOS app
- * twice, so APNS_CRITICAL stays false there; the flag remains for a deployment
- * whose own build has been granted it.
+ * `critical` - which also rings through the mute switch - needs two more
+ * things to be true at once: the deployment holds the entitlement
+ * (`criticalEnabled`, from APNS_CRITICAL) and the event came from one of the
+ * EAS transmitter host groups (`easCritical`, see eas.ts). A new Disaster on
+ * anything else is Time Sensitive: it pierces a Focus, it does not ring a
+ * silenced phone.
+ *
+ * Both default to off, so every way of getting this wrong lands on the quieter
+ * side.
  */
 export function interruptionLevel(
   severity: Severity,
   status: EventStatus,
   criticalEnabled: boolean,
+  easCritical = false,
 ): InterruptionLevel {
   if (severity === 5 && status === 'PROBLEM') {
-    return criticalEnabled ? 'critical' : 'time-sensitive';
+    return criticalEnabled && easCritical ? 'critical' : 'time-sensitive';
   }
   return 'active';
 }

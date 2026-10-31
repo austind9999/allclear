@@ -1,3 +1,4 @@
+import { isEasCritical, parseHostGroups } from '../src/eas.js';
 import { describe, expect, it } from 'vitest';
 import { DedupeWindow, dedupeKey } from '../src/dedupe.js';
 import { TokenBucketLimiter } from '../src/rateLimit.js';
@@ -69,7 +70,24 @@ describe('parseStatus', () => {
 describe('interruptionLevel', () => {
   it('reserves Time Sensitive for a new Disaster problem', () => {
     expect(interruptionLevel(5, 'PROBLEM', false)).toBe('time-sensitive');
-    expect(interruptionLevel(5, 'PROBLEM', true)).toBe('critical');
+    // The entitlement alone is not enough any more; see the EAS gate below.
+    expect(interruptionLevel(5, 'PROBLEM', true)).toBe('time-sensitive');
+  });
+
+  // Critical rings through the mute switch, so it needs the entitlement AND an
+  // event from an EAS transmitter group. Either one missing means the quieter
+  // level, which is what makes the restriction one Apple can check.
+  it('needs the entitlement and an EAS group together to go critical', () => {
+    expect(interruptionLevel(5, 'PROBLEM', true, true)).toBe('critical');
+    expect(interruptionLevel(5, 'PROBLEM', true, false)).toBe('time-sensitive');
+    expect(interruptionLevel(5, 'PROBLEM', false, true)).toBe('time-sensitive');
+    expect(interruptionLevel(5, 'PROBLEM', false, false)).toBe('time-sensitive');
+  });
+
+  it('will not make a non-Disaster critical however it is tagged', () => {
+    expect(interruptionLevel(4, 'PROBLEM', true, true)).toBe('active');
+    expect(interruptionLevel(5, 'RESOLVED', true, true)).toBe('active');
+    expect(interruptionLevel(5, 'UPDATE', true, true)).toBe('active');
   });
 
   it('leaves a Disaster recovery or update to Focus', () => {
@@ -193,5 +211,42 @@ describe('TokenBucketLimiter', () => {
     now = 60_000;
     limiter.sweep();
     expect(limiter.take('a').allowed).toBe(true);
+  });
+});
+
+describe('EAS host groups', () => {
+  it('parses the comma-space list Zabbix sends, dropping blanks and repeats', () => {
+    expect(parseHostGroups('Transmitters, KXYZ Transmitter Site')).toEqual([
+      'Transmitters',
+      'KXYZ Transmitter Site',
+    ]);
+    expect(parseHostGroups('  A , , A ,B ')).toEqual(['A', 'B']);
+    expect(parseHostGroups('')).toEqual([]);
+    expect(parseHostGroups(undefined)).toEqual([]);
+    expect(parseHostGroups(42)).toEqual([]);
+  });
+
+  it('matches a configured group regardless of case or padding', () => {
+    expect(isEasCritical(['transmitters'], ['Transmitters'])).toBe(true);
+    expect(isEasCritical([' KXYZ Transmitter Site '], ['kxyz transmitter site'])).toBe(true);
+  });
+
+  it('matches whole names only', () => {
+    // Substring matching would let "Transmitters - decommissioned" ring a
+    // silenced phone because "Transmitters" is configured.
+    expect(isEasCritical(['Transmitters - decommissioned'], ['Transmitters'])).toBe(false);
+    expect(isEasCritical(['Transmitters'], ['Transmitters - decommissioned'])).toBe(false);
+  });
+
+  it('qualifies when any one of the event groups is configured', () => {
+    expect(isEasCritical(['Printers', 'Transmitters'], ['Transmitters'])).toBe(true);
+  });
+
+  // Fail closed: an unconfigured relay must not be able to ring through a mute
+  // switch, so "no list" means "nothing qualifies", never "everything does".
+  it('qualifies nothing when either side is empty', () => {
+    expect(isEasCritical(['Transmitters'], [])).toBe(false);
+    expect(isEasCritical([], ['Transmitters'])).toBe(false);
+    expect(isEasCritical([], [])).toBe(false);
   });
 });

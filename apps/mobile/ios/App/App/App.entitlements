@@ -29,11 +29,20 @@
 	  respect Focus.
 
 	  No Apple approval is needed for this one. Critical Alerts, which would
-	  additionally ring through the mute switch, was refused for this app twice
-	  (2026-09-08 and 2026-09-13): the API is limited to apps that can enforce
-	  the permitted use themselves, and a general-purpose Zabbix client cannot
-	  stop an administrator labelling anything "Disaster". APNS_CRITICAL stays
-	  false on the relay - see docs/DEPLOY.md 2.3.
+	  additionally ring through the mute switch, was refused twice (2026-09-08
+	  and 2026-09-13) on the ground that the API is limited to apps that can
+	  enforce the permitted use themselves, and that severity alone did not:
+	  nothing stopped an administrator labelling a printer "Disaster".
+
+	  That gap is now closed in the relay rather than in prose. `critical`
+	  requires a new Disaster problem AND membership of a host group named in
+	  EAS_HOST_GROUPS - the transmitter groups carrying the Emergency Alert
+	  System - AND the APNS_CRITICAL flag. Group membership lives in Zabbix,
+	  the list of groups that count lives in the relay's environment, and an
+	  empty list qualifies nothing (services/push-relay/src/eas.ts).
+
+	  APNS_CRITICAL stays false until Apple grants the entitlement; this file
+	  gains no Critical Alerts key until then either. See docs/DEPLOY.md 2.3.
 	-->
 	<key>com.apple.developer.usernotifications.time-sensitive</key>
 	<true/>

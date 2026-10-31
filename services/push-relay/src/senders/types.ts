@@ -17,6 +17,11 @@ export interface PushNotification {
   /** Optional board name the app may use to open the right tile. */
   boardHint?: string;
   /**
+   * The event came from a host group listed in EAS_HOST_GROUPS, so a new
+   * Disaster here may ring through the mute switch. Absent means it may not.
+   */
+  easCritical?: boolean;
+  /**
    * A test push the device asked for itself (POST /devices/:token/test).
    * Travels as `data.test = "1"` so the app can title it as a test and return
    * to Settings on tap instead of opening a problem that does not exist.

@@ -274,9 +274,15 @@ describe('SettingsScreen', () => {
     expect(disaster.getAttribute('aria-checked')).toBe('true');
     // the visual track is styled off data-on, so it must track the state
     expect(disaster.querySelector('.switch')?.getAttribute('data-on')).toBe('true');
-    expect(disaster.textContent).toContain('Push · Focus applies');
+    // Disaster is the one level that pierces a Focus, so it must not claim
+    // Focus applies to it.
+    expect(disaster.textContent).toContain('Push · breaks through Focus');
+    expect(disaster.textContent).not.toContain('Focus applies');
     fireEvent.click(disaster);
     expect(toggleNotif).toHaveBeenCalledWith('disaster');
+
+    const high = screen.getByRole('switch', { name: /^High/ });
+    expect(high.textContent).toContain('Push · Focus applies');
 
     // DEFAULT_PREFS has warning + info off
     const warning = screen.getByRole('switch', { name: /^Warning/ });

@@ -34,6 +34,12 @@ export interface RelayConfig {
   webhookSecret: string;
   /** Normalised origins; `null` means any server may register. */
   allowedZabbixServers: string[] | null;
+  /**
+   * Zabbix host groups whose Disaster problems may ring through a silenced
+   * phone. Empty means none may: Critical Alerts need this list and the
+   * APNS_CRITICAL entitlement flag together. See eas.ts.
+   */
+  easHostGroups: string[];
   allowHttpZabbix: boolean;
   storePath: string;
   logLevel: LogLevel;
@@ -113,6 +119,17 @@ function parseBool(env: Env, name: string, fallback: boolean, problems: string[]
     return fallback;
   }
   return parsed;
+}
+
+/** Comma-separated group names, exactly as they are spelled in Zabbix. */
+function parseEasHostGroups(value: string | undefined): string[] {
+  if (value === undefined) return [];
+  const groups: string[] = [];
+  for (const raw of value.split(',')) {
+    const name = raw.trim();
+    if (name !== '' && !groups.includes(name)) groups.push(name);
+  }
+  return groups;
 }
 
 function parseAllowedServers(
@@ -220,6 +237,8 @@ export function loadConfig(env: Env = process.env): LoadedConfig {
     problems,
   );
 
+  const easHostGroups = parseEasHostGroups(read(env, 'EAS_HOST_GROUPS'));
+
   const storePath = read(env, 'STORE_PATH') ?? './data/devices.json';
 
   const rawLevel = (read(env, 'LOG_LEVEL') ?? 'info').toLowerCase();
@@ -244,6 +263,17 @@ export function loadConfig(env: Env = process.env): LoadedConfig {
     );
   }
 
+  if (apns?.critical && easHostGroups.length === 0) {
+    warnings.push(
+      'APNS_CRITICAL=true but EAS_HOST_GROUPS is empty, so no event can qualify as critical and every Disaster will send as Time Sensitive. Set EAS_HOST_GROUPS to the transmitter groups that carry EAS.',
+    );
+  }
+  if (!apns?.critical && easHostGroups.length > 0) {
+    warnings.push(
+      `EAS_HOST_GROUPS lists ${easHostGroups.length} group(s) but APNS_CRITICAL is false, so Disaster problems on them send as Time Sensitive. That is the correct setting until Apple grants the Critical Alerts entitlement.`,
+    );
+  }
+
   if (allowHttpZabbix) {
     warnings.push(
       'ALLOW_HTTP_ZABBIX=true: session ids will be sent to Zabbix servers over plain http. Only use this on a trusted network.',
@@ -258,6 +288,7 @@ export function loadConfig(env: Env = process.env): LoadedConfig {
       host,
       webhookSecret: webhookSecret as string,
       allowedZabbixServers,
+      easHostGroups,
       allowHttpZabbix,
       storePath,
       logLevel,

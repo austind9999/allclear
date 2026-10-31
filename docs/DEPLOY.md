@@ -194,12 +194,27 @@ redeploy but no app change.
 
 Time Sensitive does **not** override the ring/silent switch or the volume. Only Critical Alerts do.
 
-**Critical Alerts are not available for this app.** Apple refused the entitlement twice
-(2026-09-08, and again on 2026-09-13 under the Public Safety category): the API is reserved for
-apps that can _enforce_ a medical, home-security or public-safety use, and a general-purpose Zabbix
-client cannot - nothing stops an administrator labelling a disk-space warning "Disaster". Do not
-re-apply; better prose will not change the answer, because the objection is to the shape of the app
-rather than to the wording. `APNS_CRITICAL` stays `false`.
+**Critical Alerts are not granted for this app.** Apple refused the entitlement twice (2026-09-08,
+and again on 2026-09-13 under the Public Safety category): the API is reserved for apps that can
+_enforce_ a medical, home-security or public-safety use, and severity alone did not - nothing
+stopped an administrator labelling a disk-space warning "Disaster".
+
+Since 2026-10-31 the relay enforces a narrower rule, so a third application argues from behaviour
+rather than from wording. `critical` needs three things at once:
+
+1. a **new Disaster problem** (`severity.ts`), and
+2. an event from a host group named in **`EAS_HOST_GROUPS`** (`eas.ts`) - the transmitter groups
+   that carry the Emergency Alert System, and
+3. **`APNS_CRITICAL=true`**.
+
+Any Disaster outside those groups stays Time Sensitive: it pierces a Focus, it never rings a
+silenced phone. Group membership is set in Zabbix and the list of groups that count is set in the
+relay's environment, so neither can be widened from inside the app. An empty or unset
+`EAS_HOST_GROUPS` qualifies nothing, which means a misconfigured relay is quieter rather than
+louder. Whole names only - `Transmitters` does not match `Transmitters - decommissioned`.
+
+`APNS_CRITICAL` stays `false` until Apple grants the entitlement, and the app build carries no
+Critical Alerts key until then. Setting it true on its own changes nothing except a startup warning.
 
 To ring a muted phone anyway, the supported routes are outside this app: put Allclear in the
 _Allowed Apps_ list of the on-call Focus, wear an Apple Watch (it taps the wrist regardless of the
