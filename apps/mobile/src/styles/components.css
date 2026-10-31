@@ -849,7 +849,12 @@
   z-index: 20;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  padding: 10px 8px calc(var(--safe-bottom) + 14px);
+  /* The safe area is already the whole clearance a tab bar needs - it is what
+     iOS leaves for the home indicator, and the system tab bar sits directly on
+     top of it. Adding 14 px on top of that floated the labels noticeably high
+     on a device with a home indicator. `max` keeps a sensible floor on an older
+     phone, where the inset is 0. */
+  padding: 10px 8px max(var(--safe-bottom), 12px);
   background: color-mix(in srgb, var(--color-bg) 90%, transparent);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
