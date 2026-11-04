@@ -261,6 +261,67 @@ the rule and the alternatives for ringing a muted phone meanwhile.
 
 `docs/DEPLOY.md` covers internal distribution and the relay in full.
 
+## Open, not reproduced
+
+Two defects reported from the field that no commit here claims to fix. Both are
+recorded so the next investigation starts from what was already ruled out
+rather than from scratch.
+
+### The Active list refusing to scroll
+
+Reported 2026-09-16 on an iPhone 15 Pro, iOS 26.6.2, against build 10. The
+Problems → Active list would not move under a finger **when it overflowed by
+about one row**; more content than that scrolled normally. Pull-to-refresh kept
+working throughout, which is the telling part: that gesture is pure JavaScript
+and needs no native scrolling, so WebKit was not scrolling the container at all.
+
+Ruled out by measurement, not by reading:
+
+- the container is scrollable - 35 rows gave `scrollHeight` 2726 against
+  `clientHeight` 812
+- WebKit counts a flex container's bottom padding in its scrollable overflow
+  (checked in Safari on iOS 26, where the 110 px tail was present and reachable)
+- the tab bar does not cover the last row - 102 px of bar against 110 px of
+  `--tabbar-space`
+- a 30 s poll does not reset `scrollTop`
+- nothing overlays the rows, and only one `.screen` is ever mounted
+- real touch in the Capacitor webview scrolled at every overflow tried, from
+  1 px to 12 804 px, including slow drags and a jitter-then-flick
+
+The untested hypothesis is a stale scrolling node: WebKit deciding the element
+is not scrollable while the list fits, and not re-evaluating when a new problem
+pushes it over. **The diagnostic is one step** - when the list is stuck, switch
+to Acked and back. If it scrolls afterwards, that is the answer, and the fix is
+to force a re-evaluation rather than to work around it.
+
+It stopped appearing once the disabled-host and disabled-trigger filters cut the
+Active list from 63 problems to a handful. That removed the condition; it is not
+evidence of a fix.
+
+### A suppression that reads "999 days" and cannot be cleared
+
+Reported 2026-09-16. Suppressing a problem for 30 minutes from the app showed
+"30 minutes" optimistically and then came back as "999 days" on the next poll,
+and Unsuppress would not clear it.
+
+What is known: the app sends the right value - `suppressOptions` computes
+`now + 1800` in seconds, verified against a real clock. So the wrong value
+arrives from the server. `suppressionEnd()` takes the **maximum** end across an
+event's `suppression_data` rows, so a second row with a far-future end would
+explain the display exactly.
+
+The obvious candidate was a maintenance window, since `event.acknowledge`'s
+UNSUPPRESS bit clears manual suppressions only and Zabbix answers success
+either way. That was reported as not applicable - no maintenance windows exist.
+A window that was deleted or expired could still leave `suppression_data` rows
+behind, which would fit, but this has not been confirmed.
+
+**What settles it** is one field: for an affected event, what Zabbix's own
+suppression icon says - the "Suppressed till" date, and whether it names a user
+or a maintenance window. Or the raw `suppression_data` from
+`problem.get` with `selectSuppressionData`. Three different answers point at
+three different files, so read it rather than reason about it.
+
 ## What is deliberately not here
 
 - `config/*.private.json` and any real host export. The repository ships only
