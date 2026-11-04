@@ -100,13 +100,22 @@ full test suite and the production build. Expect exit 0 and **758 tests**. If it
 does not pass, stop — a native build on top of a broken web build only confuses
 the diagnosis.
 
-Two files are git-ignored and must be moved out of band; the repository alone is
-not a complete backup:
+Three files are git-ignored and must be moved out of band; the repository alone
+is not a complete backup:
 
-| File                               | Why it matters if lost                                                                                               |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `apps/mobile/.env.local`           | Holds `VITE_PUSH_RELAY_URL`, compiled in at build time. Without it the app builds fine and never registers for push. |
-| `services/push-relay/caprover.env` | Production relay config including `ALLCLEAR_WEBHOOK_SECRET`. Also recoverable from CapRover's env vars.              |
+| File                               | Why it matters if lost                                                                                                                                   |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/mobile/.env.local`           | Holds `VITE_PUSH_RELAY_URL`, compiled in at build time. Without it the app builds fine and never registers for push. Recoverable: it is the relay's URL. |
+| `services/push-relay/caprover.env` | Production relay config including `ALLCLEAR_WEBHOOK_SECRET`. Recoverable from CapRover's env vars.                                                       |
+| `config/private-terms.txt`         | The vocabulary both private-data guards match against. **Not recoverable from anywhere automatic** - see below.                                          |
+
+`config/private-terms.txt` is the one with no recovery path. The `PRIVATE_TERMS`
+repository secret makes CI work but is write-only, so it cannot be read back,
+and `loadPrivateTerms` deliberately refuses to pass on an empty list rather than
+reporting success over no vocabulary - so losing the file turns `pnpm check`
+red until someone reconstructs 27 terms from memory. Keep a copy somewhere
+durable and organisation-owned (a password manager, or restricted storage the
+organisation controls) rather than relying on whatever syncs this checkout.
 
 `services/push-relay/.env` is a **local test** config — different secret,
 loopback host, `ALLOW_HTTP_ZABBIX=true`. Never deploy it.
