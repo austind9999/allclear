@@ -261,7 +261,7 @@ the rule and the alternatives for ringing a muted phone meanwhile.
 
 `docs/DEPLOY.md` covers internal distribution and the relay in full.
 
-## Open, not reproduced
+## Field defects: open and recently closed
 
 Two defects reported from the field that no commit here claims to fix. Both are
 recorded so the next investigation starts from what was already ruled out
@@ -298,29 +298,34 @@ It stopped appearing once the disabled-host and disabled-trigger filters cut the
 Active list from 63 problems to a handful. That removed the condition; it is not
 evidence of a fix.
 
-### A suppression that reads "999 days" and cannot be cleared
+### A suppression that read "999 days" - resolved without a code change
 
-Reported 2026-09-16. Suppressing a problem for 30 minutes from the app showed
-"30 minutes" optimistically and then came back as "999 days" on the next poll,
-and Unsuppress would not clear it.
+Reported 2026-09-16: suppressing a problem for 30 minutes from the app showed
+"30 minutes" optimistically, came back as "999 days" on the next poll, and
+Unsuppress would not clear it. Verified gone on 2026-11-04 - the app's
+suppression text now matches Zabbix on both a freshly created indefinite
+suppression and a pre-existing one.
 
-What is known: the app sends the right value - `suppressOptions` computes
-`now + 1800` in seconds, verified against a real clock. So the wrong value
-arrives from the server. `suppressionEnd()` takes the **maximum** end across an
-event's `suppression_data` rows, so a second row with a far-future end would
-explain the display exactly.
+Nothing in the suppression path was changed, so the data changed, not the code:
+the far-future `suppression_data` rows behind "999 days" are no longer there.
+Two things from the investigation are worth keeping anyway.
 
-The obvious candidate was a maintenance window, since `event.acknowledge`'s
-UNSUPPRESS bit clears manual suppressions only and Zabbix answers success
-either way. That was reported as not applicable - no maintenance windows exist.
-A window that was deleted or expired could still leave `suppression_data` rows
-behind, which would fit, but this has not been confirmed.
+`suppressOptions` provably sends the right value - `now + 1800` in seconds,
+checked against a real clock - so when a wrong end date is displayed it arrived
+from the server.
 
-**What settles it** is one field: for an affected event, what Zabbix's own
-suppression icon says - the "Suppressed till" date, and whether it names a user
-or a maintenance window. Or the raw `suppression_data` from
-`problem.get` with `selectSuppressionData`. Three different answers point at
-three different files, so read it rather than reason about it.
+`suppressionEnd()` takes the **maximum** end across an event's
+`suppression_data` rows, and returns `null` - which renders as "Indefinitely" -
+in two different cases: any row with `suppress_until = 0`, **and** an empty
+array. Since `normalizeProblem` sets `suppressed` from the Zabbix flag OR the
+presence of rows, a problem Zabbix calls suppressed while returning no rows
+reads as "Indefinitely" with nothing behind it. That latent ambiguity is why
+"it says Indefinitely now" was not by itself evidence of a fix, and it is still
+in the code.
+
+If this returns, read the raw `suppression_data` for an affected event rather
+than the screen: an empty array and a genuine indefinite row look identical
+there and need opposite fixes.
 
 ## What is deliberately not here
 
