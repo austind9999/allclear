@@ -113,9 +113,9 @@ is not a complete backup:
 repository secret makes CI work but is write-only, so it cannot be read back,
 and `loadPrivateTerms` deliberately refuses to pass on an empty list rather than
 reporting success over no vocabulary - so losing the file turns `pnpm check`
-red until someone reconstructs 27 terms from memory. Keep a copy somewhere
-durable and organisation-owned (a password manager, or restricted storage the
-organisation controls) rather than relying on whatever syncs this checkout.
+red until someone reconstructs 27 terms from memory. The authoritative copy is
+in **Dashlane**; take it from there rather than from whatever happens to sync
+this checkout, and put it back if you ever change the list.
 
 `services/push-relay/.env` is a **local test** config — different secret,
 loopback host, `ALLOW_HTTP_ZABBIX=true`. Never deploy it.
