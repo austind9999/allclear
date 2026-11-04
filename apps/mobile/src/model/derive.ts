@@ -325,13 +325,29 @@ function buildProblemView(
       ? isCounted(p, undefined)
       : refs.some((r) => isCounted(p, hostsById.get(r.hostid)?.host));
 
-  const assignee = resolveAssignee(latestAssignee(p.acknowledges), users);
-  const messages = p.acknowledges
+  // Resolve the acknowledger's name once, here, and hand every consumer the
+  // resolved record. `problem.get` returns only `userid` on its acknowledges,
+  // so an unresolved one reads as a bare number - "By 14" in the detail
+  // screen's history. Resolving at each call site is what let the status line
+  // ("Acknowledged by Ada Dawson") and the history below it disagree.
+  let anyResolved = false;
+  const acknowledges = p.acknowledges.map((a) => {
+    const displayName = ackDisplayName(a, users);
+    if (displayName === a.displayName) return a;
+    anyResolved = true;
+    return { ...a, displayName };
+  });
+  // Keep the original object when nothing needed resolving, so the common case
+  // allocates nothing and `view.problem` stays referentially stable.
+  const problem = anyResolved ? { ...p, acknowledges } : p;
+
+  const assignee = resolveAssignee(latestAssignee(acknowledges), users);
+  const messages = acknowledges
     .filter(
       (a) => (a.action & ZBX_ACK_ACTION.MESSAGE) !== 0 && !a.message.startsWith(ASSIGN_PREFIX),
     )
     .sort((a, b) => a.clock - b.clock);
-  const ackedBy = p.acknowledged ? latestAcknowledger(p.acknowledges, users) : null;
+  const ackedBy = p.acknowledged ? latestAcknowledger(acknowledges, users) : null;
   const suppressedUntil: number | null | undefined = p.suppressed
     ? suppressionEnd(p.suppressions)
     : undefined;
@@ -375,7 +391,7 @@ function buildProblemView(
       stateText = assignee ? `→ ${firstName(assignee.displayName)}` : 'Unacked';
   }
 
-  const severityChanged = p.acknowledges.some(
+  const severityChanged = acknowledges.some(
     (a) =>
       (a.action & ZBX_ACK_ACTION.CHANGE_SEVERITY) !== 0 &&
       a.newSeverity === p.severity &&
@@ -383,7 +399,7 @@ function buildProblemView(
   );
 
   return {
-    problem: p,
+    problem,
     eventid: p.eventid,
     severity: p.severity,
     sevKey: severityKey(p.severity),

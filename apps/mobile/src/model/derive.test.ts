@@ -204,6 +204,39 @@ describe('derive · hosts', () => {
   });
 });
 
+// problem.get's selectAcknowledges returns only `userid`, so an unresolved
+// acknowledgement reads as a bare number. The detail screen's history showed
+// "By 14" while the status line two inches above it showed the person's name,
+// because only the status line went through the user lookup.
+describe('derive · who performed an action', () => {
+  const ada = mkUser({ userid: '14', username: 'ada', name: 'Ada', surname: 'Dawson' });
+  // what normalizeAcknowledge produces when the API gave it nothing but an id
+  const bare = mkAck({ userid: '14', username: null, displayName: '14' });
+
+  it('resolves the name onto every acknowledgement, not just the status line', () => {
+    const p = disaster(sw, { acknowledged: true, acknowledges: [bare] });
+    const pv = must(run({ problems: [p], users: [ada] }).problems[0]);
+    expect(pv.ackedBy).toBe('Ada Dawson');
+    // the same record the detail history and the timeline read
+    expect(pv.problem.acknowledges[0]?.displayName).toBe('Ada Dawson');
+  });
+
+  it('leaves the raw id when the user list cannot account for it', () => {
+    // A Zabbix account that cannot see other users gets a short list; showing
+    // the id beats inventing a name.
+    const p = disaster(sw, { acknowledged: true, acknowledges: [bare] });
+    const pv = must(run({ problems: [p], users: [] }).problems[0]);
+    expect(pv.problem.acknowledges[0]?.displayName).toBe('14');
+  });
+
+  it('never overwrites a name the API already expanded', () => {
+    const expanded = mkAck({ userid: '14', username: 'ada', displayName: 'Ada From The API' });
+    const p = disaster(sw, { acknowledged: true, acknowledges: [expanded] });
+    const pv = must(run({ problems: [p], users: [ada] }).problems[0]);
+    expect(pv.problem.acknowledges[0]?.displayName).toBe('Ada From The API');
+  });
+});
+
 describe('derive · suppression and maintenance', () => {
   it('suppressed problems are listed but never counted', () => {
     const p = disaster(sw, {
