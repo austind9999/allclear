@@ -511,14 +511,19 @@ export async function startPush(h: PushHandlers): Promise<StopPush> {
     }
 
     await createAndroidChannels();
+    // Unconditionally, and before anything checks the permission state.
+    //
+    // Gating this on "iOS is about to prompt" excluded the only installs that
+    // needed it: one that granted notifications before Critical Alerts shipped
+    // already reports `granted`, so the request was skipped and `.criticalAlert`
+    // was never asked for at all. Asking when authorization is already settled
+    // shows no prompt, so the cost of always asking is nothing.
+    await requestCriticalAlertAuthorization();
     let status = await PushNotifications.checkPermissions();
     if (status.receive === 'prompt' || status.receive === 'prompt-with-rationale') {
-      // Native first, so the one prompt iOS shows covers critical alerts too.
-      // It leaves the app authorized, so the plugin's own request below is then
-      // a no-op; it still runs when the native class is not there.
-      await requestCriticalAlertAuthorization();
-      status = await PushNotifications.checkPermissions();
-      if (status.receive !== 'granted') status = await PushNotifications.requestPermissions();
+      // Only reached when the native class is absent - the request above leaves
+      // an iOS build authorized, and this covers every other platform.
+      status = await PushNotifications.requestPermissions();
     }
     if (status.receive === 'granted') await PushNotifications.register();
   } catch {
