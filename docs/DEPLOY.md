@@ -235,6 +235,13 @@ Three further things have to be true on the device, and none of them are code:
 
 - **The severity switch for Disaster is on** in the app, as it has always been.
 
+**Verified end to end on 2026-11-20**, on a phone that was both muted and in a Focus. Two
+synthetic events through `/notify`, identical but for their `groups`: the one on the EAS
+transmitter group arrived labelled CRITICAL and sounded; the one on `Printers & copiers` arrived
+labelled TIME SENSITIVE and stayed silent. Re-run that pair after any change to `EAS_HOST_GROUPS`,
+the Zabbix group's membership or its name - the negative case is the one that matters, and a
+rename fails closed without saying so.
+
 The grant describes one use - a new Disaster on the EAS transmitter groups. Pointing
 `EAS_HOST_GROUPS` at a wider set of groups is what would make that untrue, and is a decision about
 the grant rather than about configuration.
