@@ -34,6 +34,14 @@ vi.mock('@capacitor/core', () => ({
   },
   // platform/http reaches for this; the store tests below never post natively.
   CapacitorHttp: { post: async () => ({ status: 200, data: {} }) },
+  // The native Critical Alerts class only exists in an iOS build. Rejecting is
+  // the honest stand-in for every other context, and the code under test has to
+  // carry on and fall back to the plugin's own permission request.
+  registerPlugin: () => ({
+    request: async () => {
+      throw new Error('CriticalAlerts is not implemented on this platform');
+    },
+  }),
 }));
 
 vi.mock('@capacitor/push-notifications', () => ({

@@ -13,7 +13,7 @@
  * already shown it and a local notification would double it up. Silencing by
  * time of day is not done here at all: that is the phone's Focus mode.
  */
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import type { ActionPerformed as LocalActionPerformed } from '@capacitor/local-notifications';
@@ -25,6 +25,36 @@ import type {
 } from '@capacitor/push-notifications';
 import type { Severity } from '@allclear/zabbix-client';
 import { createCapacitorFetch } from '@/platform/http';
+
+/**
+ * Native authorization request that includes `.criticalAlert`, which
+ * `@capacitor/push-notifications` cannot ask for (see AppDelegate.swift).
+ * Absent on the web and on any build without the native class, so every call
+ * is guarded.
+ */
+interface CriticalAlertsPlugin {
+  request(): Promise<{ granted: boolean; critical: boolean }>;
+}
+const CriticalAlerts = registerPlugin<CriticalAlertsPlugin>('CriticalAlerts');
+
+/**
+ * Ask once, for everything at once. iOS prompts a given install only once, so
+ * the critical option has to be in that first request or it is not available
+ * to this install without a trip to Settings.
+ *
+ * Returns whether Critical Alerts ended up enabled; `false` covers every way
+ * it can be unavailable - no entitlement, user declined, plugin missing, web.
+ */
+async function requestCriticalAlertAuthorization(): Promise<boolean> {
+  if (Capacitor.getPlatform() !== 'ios') return false;
+  try {
+    const result = await CriticalAlerts.request();
+    return result.critical;
+  } catch {
+    // No native class in this build: fall through to the plugin's own request.
+    return false;
+  }
+}
 
 /**
  * The relay's `data.status` (services/push-relay/src/severity.ts EventStatus).
@@ -483,7 +513,12 @@ export async function startPush(h: PushHandlers): Promise<StopPush> {
     await createAndroidChannels();
     let status = await PushNotifications.checkPermissions();
     if (status.receive === 'prompt' || status.receive === 'prompt-with-rationale') {
-      status = await PushNotifications.requestPermissions();
+      // Native first, so the one prompt iOS shows covers critical alerts too.
+      // It leaves the app authorized, so the plugin's own request below is then
+      // a no-op; it still runs when the native class is not there.
+      await requestCriticalAlertAuthorization();
+      status = await PushNotifications.checkPermissions();
+      if (status.receive !== 'granted') status = await PushNotifications.requestPermissions();
     }
     if (status.receive === 'granted') await PushNotifications.register();
   } catch {

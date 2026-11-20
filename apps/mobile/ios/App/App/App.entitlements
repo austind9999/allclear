@@ -41,10 +41,30 @@
 	  the list of groups that count lives in the relay's environment, and an
 	  empty list qualifies nothing (services/push-relay/src/eas.ts).
 
-	  APNS_CRITICAL stays false until Apple grants the entitlement; this file
-	  gains no Critical Alerts key until then either. See docs/DEPLOY.md 2.3.
+	  Apple granted Critical Alerts on 2026-11-20, at the third request and on
+	  that narrower rule. The key below is the app's half; APNS_CRITICAL on the
+	  relay is the other half, and neither alone rings anything. See
+	  docs/DEPLOY.md 2.3.
 	-->
 	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
+	<!--
+	  Critical Alerts. Rings through the ring/silent switch and every Focus
+	  mode, so it is the strongest thing this app can do to someone asleep.
+
+	  Granted 2026-11-20 for one described use: a new Disaster problem on the
+	  transmitter host groups carrying the Emergency Alert System. The relay is
+	  what holds the app to that - interruptionLevel() needs severity 5, status
+	  PROBLEM, a group in EAS_HOST_GROUPS and APNS_CRITICAL together, and fails
+	  closed if any of them is missing. Widening it here, or pointing
+	  EAS_HOST_GROUPS at a broader set of groups, is the thing that would make
+	  the grant untrue.
+
+	  Adding this key invalidates existing provisioning profiles; the archive
+	  regenerates them because it passes -allowProvisioningUpdates with the App
+	  Store Connect key.
+	-->
+	<key>com.apple.developer.usernotifications.critical-alerts</key>
 	<true/>
 </dict>
 </plist>

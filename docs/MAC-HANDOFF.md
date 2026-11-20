@@ -260,13 +260,14 @@ Xcode enables the capability on the App ID during a signed build. It lets the
 relay's new Disaster problems break through Focus modes. It does not
 override the ring/silent switch.
 
-**Critical Alerts**, which would, was refused twice (2026-09-08 and 2026-09-13)
-because severity alone did not enforce the use Apple requires. The relay now
-narrows it to a new Disaster on a host group named in `EAS_HOST_GROUPS` - the
-transmitter groups carrying EAS - so a third application can argue from the
-code path rather than the wording. `APNS_CRITICAL` stays `false` and the build
-carries no Critical Alerts key until Apple grants it; `docs/DEPLOY.md` 2.3 has
-the rule and the alternatives for ringing a muted phone meanwhile.
+**Critical Alerts**, which do, were refused twice (2026-09-08 and 2026-09-13)
+because severity alone did not enforce the use Apple requires, and **granted on
+2026-11-20** once the relay narrowed them to a new Disaster on a host group
+named in `EAS_HOST_GROUPS` - the transmitter groups carrying EAS. The build
+carries the entitlement from 1.0.16 and asks for `.criticalAlert` in its
+permission prompt, which `@capacitor/push-notifications` cannot do on its own
+(see the plugin in `AppDelegate.swift`). `docs/DEPLOY.md` 2.3 has the full rule
+and the three device-side conditions.
 
 `docs/DEPLOY.md` covers internal distribution and the relay in full.
 

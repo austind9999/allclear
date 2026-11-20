@@ -194,7 +194,7 @@ redeploy but no app change.
 
 Time Sensitive does **not** override the ring/silent switch or the volume. Only Critical Alerts do.
 
-**Critical Alerts are not granted for this app.** Apple refused the entitlement twice (2026-09-08,
+**Critical Alerts were granted on 2026-11-20**, at the third request. Apple had refused twice (2026-09-08,
 and again on 2026-09-13 under the Public Safety category): the API is reserved for apps that can
 _enforce_ a medical, home-security or public-safety use, and severity alone did not - nothing
 stopped an administrator labelling a disk-space warning "Disaster".
@@ -213,8 +213,22 @@ relay's environment, so neither can be widened from inside the app. An empty or 
 `EAS_HOST_GROUPS` qualifies nothing, which means a misconfigured relay is quieter rather than
 louder. Whole names only - `Transmitters` does not match `Transmitters - decommissioned`.
 
-`APNS_CRITICAL` stays `false` until Apple grants the entitlement, and the app build carries no
-Critical Alerts key until then. Setting it true on its own changes nothing except a startup warning.
+Both halves are now in place: the app build carries
+`com.apple.developer.usernotifications.critical-alerts` from 1.0.16, and the relay sends the
+critical sound when `APNS_CRITICAL=true`. Neither alone rings anything.
+
+Three further things have to be true on the device, and none of them are code:
+
+- **`RELAY_VISIBLE_ALERTS=true`.** The critical _sound_ only exists on a visible alert. Without it
+  `APNS_CRITICAL` has no effect at all.
+- **The phone authorised critical alerts.** iOS prompts once per install, and the app asks for
+  `.criticalAlert` in that prompt from 1.0.16. An install that granted notifications _before_ 1.0.16
+  will not be re-prompted: enable it under **Settings > Notifications > Allclear > Critical Alerts**.
+- **The severity switch for Disaster is on** in the app, as it has always been.
+
+The grant describes one use - a new Disaster on the EAS transmitter groups. Pointing
+`EAS_HOST_GROUPS` at a wider set of groups is what would make that untrue, and is a decision about
+the grant rather than about configuration.
 
 To ring a muted phone anyway, the supported routes are outside this app: put Allclear in the
 _Allowed Apps_ list of the on-call Focus, wear an Apple Watch (it taps the wrist regardless of the
