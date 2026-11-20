@@ -105,7 +105,7 @@ pnpm check
 ```
 
 `pnpm check` runs the private-data guard, typecheck, lint, format check, the
-full test suite and the production build. Expect exit 0 and **770 tests**. If it
+full test suite and the production build. Expect exit 0 and **771 tests**. If it
 does not pass, stop — a native build on top of a broken web build only confuses
 the diagnosis.
 
@@ -294,6 +294,12 @@ re-added to the target. Adding or renaming one means editing three places togeth
 `apps/mobile/src/model/sounds.ts`, `services/push-relay/src/sounds.ts` and
 `test-vectors/critical-sounds.json` - the tests on both sides assert the vector, so a half-finished
 rename is a red build rather than a silent one.
+
+Each tone ships **twice**: the `.caf` APNs names, and a small AAC copy under
+`apps/mobile/public/sounds/` that the Settings preview plays. The WebView serves
+`public/` and cannot reach a native bundle resource, so one file cannot do both
+jobs. `cap sync` handles the AAC copies; only the `.caf` files need the project
+file edited.
 
 Format: CAF, AIFF or WAV; linear PCM, MA4, µLaw or aLaw; 30 seconds maximum. `afconvert -f caff -d
 LEI16@44100 -c 1 in.wav out.caf` produces what these use.

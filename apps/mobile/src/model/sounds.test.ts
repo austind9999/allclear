@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import vectors from '../../../../test-vectors/critical-sounds.json' with { type: 'json' };
-import { CRITICAL_SOUND_FILES, CRITICAL_SOUND_KEYS, CRITICAL_SOUND_LABEL } from './sounds';
+import {
+  CRITICAL_SOUND_FILES,
+  CRITICAL_SOUND_KEYS,
+  CRITICAL_SOUND_LABEL,
+  previewUrl,
+} from './sounds';
 
 describe('critical alert sounds', () => {
   // The relay keeps its own copy of this table because it has no workspace
@@ -27,6 +32,15 @@ describe('critical alert sounds', () => {
   it('names a .caf file for every tone that is not the system sound', () => {
     for (const key of CRITICAL_SOUND_KEYS.filter((k) => k !== 'default')) {
       expect(CRITICAL_SOUND_FILES[key]).toMatch(/^allclear-[a-z]+\.caf$/);
+    }
+  });
+
+  // The .caf file APNs names is a native bundle resource the WebView cannot
+  // reach, so the preview plays a second copy shipped under public/.
+  it('previews every tone except the system sound', () => {
+    expect(previewUrl('default')).toBeNull();
+    for (const key of CRITICAL_SOUND_KEYS.filter((k) => k !== 'default')) {
+      expect(previewUrl(key)).toBe(`sounds/${key}.m4a`);
     }
   });
 });

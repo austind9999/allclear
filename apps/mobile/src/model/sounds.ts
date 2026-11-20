@@ -39,3 +39,18 @@ export const CRITICAL_SOUND_LABEL: Record<CriticalSoundKey, { label: string; hin
 export function isCriticalSoundKey(value: unknown): value is CriticalSoundKey {
   return typeof value === 'string' && value in CRITICAL_SOUND_FILES;
 }
+
+/**
+ * Where the Settings preview plays from.
+ *
+ * The `.caf` files APNs names are native bundle resources at the app bundle's
+ * root; the WebView serves `public/` and cannot reach them. So the same tones
+ * ship a second time as small AAC files under `public/sounds/`, which
+ * `cap sync` copies like any other web asset. ~16 kB each.
+ *
+ * `default` has no preview: it is Apple's sound, the app does not have a copy,
+ * and inventing one would teach the wrong expectation.
+ */
+export function previewUrl(key: CriticalSoundKey): string | null {
+  return key === 'default' ? null : `sounds/${key}.m4a`;
+}

@@ -9,7 +9,8 @@ import type { FormEvent } from 'react';
 import { Bell, Check } from '@phosphor-icons/react';
 import Screen from '@/components/Screen';
 import { Avatar, Chevron, Dot, Kicker, Seg, SevMark, SwitchRow } from '@/components/primitives';
-import { CRITICAL_SOUND_KEYS, CRITICAL_SOUND_LABEL } from '@/model/sounds';
+import { CRITICAL_SOUND_KEYS, CRITICAL_SOUND_LABEL, previewUrl } from '@/model/sounds';
+import type { CriticalSoundKey } from '@/model/sounds';
 import { APP_NAME, APP_VERSION } from '@/config';
 import { clockHM, initials, serializeBoards } from '@/model';
 import { SEV_KEY_LABEL, severityVar, statusVar } from '@/model/severity';
@@ -36,6 +37,27 @@ import '@/styles/settings.css';
  */
 const NOTIF_RULE = 'Push · Focus applies';
 const DISASTER_RULE = 'Push · breaks through Focus';
+
+/**
+ * Plays the chosen tone once, so picking is not guesswork.
+ *
+ * One element, reused: tapping down the list should replace the previous
+ * preview rather than layer five of them. Best-effort - a browser that refuses
+ * to play without a gesture, or a missing file, must not break the setting
+ * itself, which is the part that matters.
+ */
+let preview: HTMLAudioElement | null = null;
+function playPreview(key: CriticalSoundKey): void {
+  const url = previewUrl(key);
+  if (url === null) return; // the system sound; the app has no copy of it
+  try {
+    preview?.pause();
+    preview = new Audio(url);
+    void preview.play().catch(() => undefined);
+  } catch {
+    // no Audio in this environment
+  }
+}
 
 const DEMO_OPTIONS: { key: DemoScenario; label: string }[] = [
   { key: 'all-clear', label: 'All clear' },
@@ -266,7 +288,10 @@ export default function SettingsScreen() {
               type="button"
               className="tap-row"
               aria-pressed={on}
-              onClick={() => setPrefs({ criticalSound: key })}
+              onClick={() => {
+                setPrefs({ criticalSound: key });
+                playPreview(key);
+              }}
             >
               <span className="grow stack-2" style={{ textAlign: 'left' }}>
                 <span>{label}</span>
