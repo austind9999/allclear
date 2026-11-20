@@ -26,8 +26,12 @@ import '@/styles/settings.css';
  *
  * Disaster is the one level that carries the Time Sensitive interruption level
  * on a new problem, so it says so rather than claiming Focus applies when it
- * does not. Neither label promises a sound on a silenced phone: that needs
- * Apple's Critical Alerts entitlement, which this build does not hold.
+ * does not.
+ *
+ * Neither label promises a sound on a silenced phone, and deliberately so: that
+ * happens only for a new Disaster on the EAS transmitter groups, which a
+ * per-severity row has no way of knowing. The note below the switches carries
+ * that qualification instead.
  */
 const NOTIF_RULE = 'Push · Focus applies';
 const DISASTER_RULE = 'Push · breaks through Focus';
@@ -234,11 +238,11 @@ export default function SettingsScreen() {
         <p className="settings-note">
           Silencing follows the Focus mode on your iPhone. There are no in-app quiet hours: a
           severity that is switched on pushes at any hour. A new Disaster problem breaks through a
-          Focus; every other severity, and every recovery, waits for it. Ringing through the
-          ring/silent switch is reserved for Disaster problems on the EAS transmitter groups and
-          needs Apple's Critical Alerts entitlement, which this build does not hold. The button
-          below sends a real push to this phone through the relay, at the highest severity you have
-          switched on; on the web it shows an in-app preview.
+          Focus; every other severity, and every recovery, waits for it. A new Disaster on the EAS
+          transmitter groups goes further and sounds even when this phone is muted; a Disaster
+          anywhere else does not. The button below sends a real push to this phone through the
+          relay, at the highest severity you have switched on; on the web it shows an in-app
+          preview.
         </p>
         <button
           type="button"
