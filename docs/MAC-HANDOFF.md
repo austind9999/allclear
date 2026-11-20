@@ -88,6 +88,15 @@ verification rather than fixing it.
 
 ## 1. Check out and verify
 
+**Clone somewhere local, not into `~/Documents` or `~/Desktop`.** With iCloud's
+Desktop & Documents sync on, macOS evicts file contents under disk pressure and
+leaves `dataless` stubs behind. That happened on 2026-10-14: every file in the
+checkout, `.git` included, became unreadable, `git` could not find the
+repository, and nothing could be rebuilt until space was freed and iCloud
+re-materialised the tree. The contents were never lost - but a checkout whose
+availability depends on a sync daemon answering a materialise request is not a
+working tree. `~/Developer` or anywhere outside the synced folders is fine.
+
 ```bash
 git clone https://github.com/austind9999/allclear.git
 cd allclear
