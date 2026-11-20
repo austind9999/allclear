@@ -57,7 +57,9 @@ export function buildApnsNotification(
 
   const level = interruptionLevel(n.severity, n.status, config.critical, n.easCritical);
   const sound =
-    level === 'critical' ? { critical: 1 as const, name: 'default', volume: 1 } : 'default';
+    level === 'critical'
+      ? { critical: 1 as const, name: n.criticalSound ?? 'default', volume: 1 }
+      : 'default';
   return new Notification(deviceToken, {
     ...shared,
     type: PushType.alert,

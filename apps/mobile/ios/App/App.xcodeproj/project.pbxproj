@@ -15,6 +15,11 @@
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
+		5A0D00000000000000000065 /* allclear-triad.caf in Resources */ = {isa = PBXBuildFile; fileRef = 5A0D00000000000000000001 /* allclear-triad.caf */; };
+		5A0D00000000000000000066 /* allclear-twotone.caf in Resources */ = {isa = PBXBuildFile; fileRef = 5A0D00000000000000000002 /* allclear-twotone.caf */; };
+		5A0D00000000000000000067 /* allclear-pulse.caf in Resources */ = {isa = PBXBuildFile; fileRef = 5A0D00000000000000000003 /* allclear-pulse.caf */; };
+		5A0D00000000000000000068 /* allclear-sweep.caf in Resources */ = {isa = PBXBuildFile; fileRef = 5A0D00000000000000000004 /* allclear-sweep.caf */; };
+		5A0D00000000000000000069 /* allclear-lowknock.caf in Resources */ = {isa = PBXBuildFile; fileRef = 5A0D00000000000000000005 /* allclear-lowknock.caf */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 /* End PBXBuildFile section */
 
@@ -29,6 +34,11 @@
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A11CE4C7000000000000E471 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
+		5A0D00000000000000000001 /* allclear-triad.caf */ = {isa = PBXFileReference; lastKnownFileType = file; name = allclear-triad.caf; path = Sounds/allclear-triad.caf; sourceTree = "<group>"; };
+		5A0D00000000000000000002 /* allclear-twotone.caf */ = {isa = PBXFileReference; lastKnownFileType = file; name = allclear-twotone.caf; path = Sounds/allclear-twotone.caf; sourceTree = "<group>"; };
+		5A0D00000000000000000003 /* allclear-pulse.caf */ = {isa = PBXFileReference; lastKnownFileType = file; name = allclear-pulse.caf; path = Sounds/allclear-pulse.caf; sourceTree = "<group>"; };
+		5A0D00000000000000000004 /* allclear-sweep.caf */ = {isa = PBXFileReference; lastKnownFileType = file; name = allclear-sweep.caf; path = Sounds/allclear-sweep.caf; sourceTree = "<group>"; };
+		5A0D00000000000000000005 /* allclear-lowknock.caf */ = {isa = PBXFileReference; lastKnownFileType = file; name = allclear-lowknock.caf; path = Sounds/allclear-lowknock.caf; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
@@ -75,8 +85,21 @@
 				A11CE4C7000000000000E471 /* App.entitlements */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
+				5A0D000000000000000000FF /* Sounds */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		5A0D000000000000000000FF /* Sounds */ = {
+			isa = PBXGroup;
+			children = (
+				5A0D00000000000000000001 /* allclear-triad.caf */,
+				5A0D00000000000000000002 /* allclear-twotone.caf */,
+				5A0D00000000000000000003 /* allclear-pulse.caf */,
+				5A0D00000000000000000004 /* allclear-sweep.caf */,
+				5A0D00000000000000000005 /* allclear-lowknock.caf */,
+			);
+			name = Sounds;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -150,6 +173,11 @@
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
+				5A0D00000000000000000065 /* allclear-triad.caf in Resources */,
+				5A0D00000000000000000066 /* allclear-twotone.caf in Resources */,
+				5A0D00000000000000000067 /* allclear-pulse.caf in Resources */,
+				5A0D00000000000000000068 /* allclear-sweep.caf in Resources */,
+				5A0D00000000000000000069 /* allclear-lowknock.caf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

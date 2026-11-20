@@ -22,6 +22,11 @@ export interface PushNotification {
    */
   easCritical?: boolean;
   /**
+   * APNs `sound.name` for a critical alert on this device. Per-device, so it is
+   * resolved when the notification is sent rather than when it is built.
+   */
+  criticalSound?: string;
+  /**
    * A test push the device asked for itself (POST /devices/:token/test).
    * Travels as `data.test = "1"` so the app can title it as a test and return
    * to Settings on tap instead of opening a problem that does not exist.

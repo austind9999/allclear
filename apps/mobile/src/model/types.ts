@@ -15,6 +15,7 @@ import type {
   TimelineEvent,
   User,
 } from '@allclear/zabbix-client';
+import type { CriticalSoundKey } from './sounds';
 
 // ───────────────────────────── boards & kinds (user data) ─────────────────────────────
 
@@ -88,6 +89,12 @@ export interface Prefs {
   notif: Record<SeverityKey, boolean>;
   /** Hosts tab: list boards that currently match no host. Off hides them. */
   showEmptyBoards: boolean;
+  /**
+   * Which tone a critical alert uses on this device. Only a new Disaster on an
+   * EAS transmitter group is ever critical, so this changes one notification
+   * and no other. See model/sounds.ts.
+   */
+  criticalSound: CriticalSoundKey;
   /** problem.get cadence while foregrounded */
   pollSeconds: number;
   /** host.get cadence */
@@ -97,6 +104,7 @@ export interface Prefs {
 export const DEFAULT_PREFS: Prefs = {
   notif: { disaster: true, high: true, average: true, warning: false, info: false },
   showEmptyBoards: false,
+  criticalSound: 'default',
   pollSeconds: 30,
   hostsPollSeconds: 300,
 };

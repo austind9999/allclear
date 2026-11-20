@@ -25,6 +25,42 @@ function renderScreen(onRefresh = vi.fn()) {
 
 const indicator = () => screen.queryByText(/refresh/i);
 
+// iOS scrolls the nearest scroll view to the top when the status bar is tapped.
+// Here that is the webview's own scroll view, which never moves, so Capacitor's
+// `statusTap` event has to be handled or the gesture does nothing.
+describe('Screen status bar tap', () => {
+  it('returns the list to the top', () => {
+    const { main } = renderScreen();
+    setScrollTop(main, 900);
+    const scrollTo = vi.fn();
+    main.scrollTo = scrollTo as unknown as HTMLElement['scrollTo'];
+
+    window.dispatchEvent(new Event('statusTap'));
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
+  });
+
+  it('does nothing when the list is already at the top', () => {
+    const { main } = renderScreen();
+    setScrollTop(main, 0);
+    const scrollTo = vi.fn();
+    main.scrollTo = scrollTo as unknown as HTMLElement['scrollTo'];
+
+    window.dispatchEvent(new Event('statusTap'));
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('stops listening once the screen is gone', () => {
+    const { main } = renderScreen();
+    setScrollTop(main, 900);
+    const scrollTo = vi.fn();
+    main.scrollTo = scrollTo as unknown as HTMLElement['scrollTo'];
+
+    cleanup();
+    window.dispatchEvent(new Event('statusTap'));
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+});
+
 describe('Screen pull-to-refresh gesture', () => {
   it('leaves an upward drag alone: no indicator, no refresh', async () => {
     const { main, onRefresh } = renderScreen();

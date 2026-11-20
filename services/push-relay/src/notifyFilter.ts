@@ -29,6 +29,12 @@ export type SeverityKey = 'disaster' | 'high' | 'average' | 'warning' | 'info';
 
 export interface DevicePrefs {
   notif: Record<SeverityKey, boolean>;
+  /**
+   * Which tone this device wants for a critical alert. Absent, or a key this
+   * relay does not know, means the system sound - see sounds.ts, where an
+   * unknown name resolves to `default` because a wrong file name is silence.
+   */
+  criticalSound?: string;
 }
 
 /** Zabbix severity to the key the app's switches are stored under. */
@@ -72,5 +78,9 @@ export function parseDevicePrefs(input: unknown): DevicePrefs | null {
     // it has never written.
     notif[key] = notifIn[key] === undefined ? true : notifIn[key] === true;
   }
-  return { notif };
+  // Stored as the device sent it. sounds.ts decides what an unknown key means,
+  // so a relay predating a new tone still records the choice, and one that
+  // postdates the app still answers something playable.
+  const criticalSound = typeof raw.criticalSound === 'string' ? raw.criticalSound : undefined;
+  return criticalSound === undefined ? { notif } : { notif, criticalSound };
 }

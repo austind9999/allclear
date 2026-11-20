@@ -380,6 +380,7 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
     /** What the relay needs to apply this device's filtering server-side. */
     const currentPushPrefs = (): PushPrefs => ({
       notif: { ...get().prefs.notif },
+      criticalSound: get().prefs.criticalSound,
     });
 
     /**

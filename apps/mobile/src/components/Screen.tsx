@@ -14,7 +14,7 @@
  * `touchend` never learns the gesture ended and carries its state into the next
  * one.
  */
-import { useCallback, useRef, useState, type ReactNode, type TouchEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react';
 
 const THRESHOLD = 70;
 /** Movement below this is jitter, not an intent to pull. */
@@ -38,6 +38,23 @@ export default function Screen({
   label?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+
+  // Tapping the iOS status bar scrolls the nearest scroll view to the top. That
+  // is the webview's own scroll view, which never moves here - the page is
+  // pinned and `.screen` does the scrolling - so the gesture does nothing
+  // unless the app implements it. Capacitor dispatches `statusTap` on window
+  // for exactly this; the event does not exist on other platforms, where the
+  // listener simply never fires.
+  useEffect(() => {
+    const toTop = (): void => {
+      const el = ref.current;
+      if (!el || el.scrollTop === 0) return;
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+      el.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+    };
+    window.addEventListener('statusTap', toTop);
+    return () => window.removeEventListener('statusTap', toTop);
+  }, []);
   const startY = useRef(0);
   const gesture = useRef<Gesture>('none');
   const [pull, setPull] = useState(0);

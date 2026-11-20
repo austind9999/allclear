@@ -11,6 +11,7 @@ import { severityName } from './severity.js';
 import type { Severity } from './severity.js';
 import { hashToken } from './store.js';
 import { shouldNotify } from './notifyFilter.js';
+import { criticalSoundFile } from './sounds.js';
 
 export interface NotifyRequest extends PushNotification {
   /** Zabbix username - the action's {ALERT.SENDTO}. */
@@ -178,7 +179,10 @@ export class Notifier {
 
     let outcome;
     try {
-      outcome = await sender.send(device.deviceToken, notification);
+      outcome = await sender.send(device.deviceToken, {
+        ...notification,
+        criticalSound: criticalSoundFile(device.prefs?.criticalSound),
+      });
     } catch (err) {
       this.logger?.error({ platform: device.platform, tokenHash, err }, 'notify: sender threw');
       return { sent: false };

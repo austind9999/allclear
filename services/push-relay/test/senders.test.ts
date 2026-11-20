@@ -129,6 +129,33 @@ describe('buildApnsNotification', () => {
       expect(payload.aps.sound).toEqual({ critical: 1, name: 'default', volume: 1 });
     });
 
+    it('uses the tone the device chose, at full critical volume', () => {
+      const payload = buildApnsNotification(
+        TOKEN,
+        { ...disaster, easCritical: true, criticalSound: 'allclear-pulse.caf' },
+        { ...config, critical: true },
+        VISIBLE,
+      ).buildApnsOptions();
+      expect(payload.aps.sound).toEqual({
+        critical: 1,
+        name: 'allclear-pulse.caf',
+        volume: 1,
+      });
+    });
+
+    // The tone only ever applies to a critical alert. Everything else uses the
+    // system sound, so a chosen tone must not leak into an ordinary push.
+    it('ignores the chosen tone when the alert is not critical', () => {
+      const payload = buildApnsNotification(
+        TOKEN,
+        { ...disaster, criticalSound: 'allclear-pulse.caf' },
+        { ...config, critical: true },
+        VISIBLE,
+      ).buildApnsOptions();
+      expect(payload.aps['interruption-level']).toBe('time-sensitive');
+      expect(payload.aps.sound).toBe('default');
+    });
+
     // A Disaster on something outside the EAS groups - a printer an operator
     // raised to Disaster - pierces a Focus but never a silenced phone.
     it('keeps a non-EAS Disaster at time-sensitive with an ordinary sound', () => {

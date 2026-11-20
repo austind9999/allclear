@@ -6,6 +6,7 @@
  * secureStorage.ts.
  */
 import { Preferences } from '@capacitor/preferences';
+import { isCriticalSoundKey } from '@/model/sounds';
 import type { Board, KindRule, Prefs } from '@/model/types';
 import { DEFAULT_PREFS, SEVERITY_KEYS } from '@/model/types';
 import type { DemoScenario } from '@/store/types';
@@ -166,6 +167,9 @@ export function toPrefs(v: unknown): Prefs {
   // It is simply not copied over: silencing by time of day is the phone's
   // Focus mode now, not an app setting.
   if (typeof v.showEmptyBoards === 'boolean') out.showEmptyBoards = v.showEmptyBoards;
+  // An unknown key - an older build, a hand-edited file - falls back to the
+  // default rather than being stored, because the relay would answer silence.
+  if (isCriticalSoundKey(v.criticalSound)) out.criticalSound = v.criticalSound;
   if (typeof v.pollSeconds === 'number' && v.pollSeconds >= 5) out.pollSeconds = v.pollSeconds;
   if (typeof v.hostsPollSeconds === 'number' && v.hostsPollSeconds >= 30) {
     out.hostsPollSeconds = v.hostsPollSeconds;

@@ -364,6 +364,10 @@ describe('POST /notify - routing', () => {
       severity: 4,
       status: 'PROBLEM',
       boardHint: 'KQRS',
+      // Resolved per device at send time. This device chose no tone, so it
+      // gets the system sound - and it is a High anyway, which is never
+      // critical, so the sound is unused.
+      criticalSound: 'default',
     });
   });
 

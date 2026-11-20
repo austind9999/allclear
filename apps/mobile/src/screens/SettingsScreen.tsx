@@ -6,9 +6,10 @@
  */
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Bell } from '@phosphor-icons/react';
+import { Bell, Check } from '@phosphor-icons/react';
 import Screen from '@/components/Screen';
 import { Avatar, Chevron, Dot, Kicker, Seg, SevMark, SwitchRow } from '@/components/primitives';
+import { CRITICAL_SOUND_KEYS, CRITICAL_SOUND_LABEL } from '@/model/sounds';
 import { APP_NAME, APP_VERSION } from '@/config';
 import { clockHM, initials, serializeBoards } from '@/model';
 import { SEV_KEY_LABEL, severityVar, statusVar } from '@/model/severity';
@@ -252,6 +253,35 @@ export default function SettingsScreen() {
           <Bell size={16} weight="fill" aria-hidden />
           Send a test notification
         </button>
+      </section>
+
+      <section className="settings-section" aria-label="Critical alert sound">
+        <Kicker right="EAS transmitters only">Critical alert sound</Kicker>
+        {CRITICAL_SOUND_KEYS.map((key) => {
+          const { label, hint } = CRITICAL_SOUND_LABEL[key];
+          const on = prefs.criticalSound === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              className="tap-row"
+              aria-pressed={on}
+              onClick={() => setPrefs({ criticalSound: key })}
+            >
+              <span className="grow stack-2" style={{ textAlign: 'left' }}>
+                <span>{label}</span>
+                <span className="meta">{hint}</span>
+              </span>
+              {on ? <Check size={18} weight="bold" aria-hidden /> : null}
+            </button>
+          );
+        })}
+        <p className="settings-note">
+          The sound a Disaster on the EAS transmitter groups makes when it rings through the
+          ring/silent switch. It changes nothing else: every other notification uses the system
+          sound and obeys Focus. Takes effect on the next alert, not on the test button above, which
+          never sends a critical alert.
+        </p>
       </section>
 
       <section className="settings-section" aria-label="Boards">

@@ -1,0 +1,11 @@
+{
+  "note": "The critical alert tones a device may choose. Asserted by both the app (apps/mobile/src/model/sounds.ts) and the relay (services/push-relay/src/sounds.ts), which keep their own copies because the relay has no workspace dependencies. The file names must match what the iOS app bundles in ios/App/App/Sounds - a name the app does not ship plays silence, not the default.",
+  "files": {
+    "default": "default",
+    "triad": "allclear-triad.caf",
+    "twotone": "allclear-twotone.caf",
+    "pulse": "allclear-pulse.caf",
+    "sweep": "allclear-sweep.caf",
+    "lowknock": "allclear-lowknock.caf"
+  }
+}

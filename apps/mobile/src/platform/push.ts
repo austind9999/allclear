@@ -94,6 +94,8 @@ export interface PushHandlers {
  */
 export interface PushPrefs {
   notif: Record<string, boolean>;
+  /** Which tone a critical alert uses on this device; see model/sounds.ts. */
+  criticalSound?: string;
 }
 
 export type StopPush = () => Promise<void>;

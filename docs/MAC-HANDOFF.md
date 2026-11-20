@@ -96,7 +96,7 @@ pnpm check
 ```
 
 `pnpm check` runs the private-data guard, typecheck, lint, format check, the
-full test suite and the production build. Expect exit 0 and **758 tests**. If it
+full test suite and the production build. Expect exit 0 and **770 tests**. If it
 does not pass, stop — a native build on top of a broken web build only confuses
 the diagnosis.
 
@@ -270,6 +270,24 @@ carries the entitlement from 1.0.16 and, from 1.0.18, asks for
 plugin declared in the app target could not do either, because the bridge never
 discovered it. `AppDelegate` requests it directly at launch. `docs/DEPLOY.md` 2.3 has the full rule
 and the three device-side conditions.
+
+### Critical alert tones
+
+`apps/mobile/ios/App/App/Sounds/*.caf` are bundled resources, listed individually in
+`project.pbxproj` rather than as a folder reference. That is deliberate: APNs looks for a sound
+in the bundle **root** or `Library/Sounds` and does not search subdirectories, so a folder
+reference (which is how `public` is wired) would preserve the directory and the sound would never
+be found. A missing file plays **silence**, not the default, which is why
+`services/push-relay/src/sounds.ts` resolves an unknown key to `default` instead of passing it on.
+
+`cap sync` does not manage these files. If the native project is ever regenerated, they must be
+re-added to the target. Adding or renaming one means editing three places together:
+`apps/mobile/src/model/sounds.ts`, `services/push-relay/src/sounds.ts` and
+`test-vectors/critical-sounds.json` - the tests on both sides assert the vector, so a half-finished
+rename is a red build rather than a silent one.
+
+Format: CAF, AIFF or WAV; linear PCM, MA4, µLaw or aLaw; 30 seconds maximum. `afconvert -f caff -d
+LEI16@44100 -c 1 in.wav out.caf` produces what these use.
 
 `docs/DEPLOY.md` covers internal distribution and the relay in full.
 
