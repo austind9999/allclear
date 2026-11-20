@@ -13,7 +13,7 @@
  * already shown it and a local notification would double it up. Silencing by
  * time of day is not done here at all: that is the phone's Focus mode.
  */
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import type { ActionPerformed as LocalActionPerformed } from '@capacitor/local-notifications';
@@ -26,42 +26,6 @@ import type {
 import type { Severity } from '@allclear/zabbix-client';
 import { createCapacitorFetch } from '@/platform/http';
 
-/**
- * Native authorization request that includes `.criticalAlert`, which
- * `@capacitor/push-notifications` cannot ask for (see AppDelegate.swift).
- * Absent on the web and on any build without the native class, so every call
- * is guarded.
- */
-interface CriticalAlertsPlugin {
-  request(): Promise<{ granted: boolean; critical: boolean }>;
-}
-const CriticalAlerts = registerPlugin<CriticalAlertsPlugin>('CriticalAlerts');
-
-/**
- * Ask once, for everything at once. iOS prompts a given install only once, so
- * the critical option has to be in that first request or it is not available
- * to this install without a trip to Settings.
- *
- * Returns whether Critical Alerts ended up enabled; `false` covers every way
- * it can be unavailable - no entitlement, user declined, plugin missing, web.
- */
-async function requestCriticalAlertAuthorization(): Promise<boolean> {
-  if (Capacitor.getPlatform() !== 'ios') return false;
-  try {
-    const result = await CriticalAlerts.request();
-    return result.critical;
-  } catch {
-    // No native class in this build: fall through to the plugin's own request.
-    return false;
-  }
-}
-
-/**
- * The relay's `data.status` (services/push-relay/src/severity.ts EventStatus).
- * A recovery must not be presented as a new problem, so it is parsed rather
- * than dropped; an unrecognised or missing value stays null and is treated as
- * a problem, which is what every pre-status relay build sent.
- */
 export type PushStatus = 'PROBLEM' | 'RESOLVED' | 'UPDATE';
 
 export interface PushIncoming {
@@ -511,18 +475,12 @@ export async function startPush(h: PushHandlers): Promise<StopPush> {
     }
 
     await createAndroidChannels();
-    // Unconditionally, and before anything checks the permission state.
-    //
-    // Gating this on "iOS is about to prompt" excluded the only installs that
-    // needed it: one that granted notifications before Critical Alerts shipped
-    // already reports `granted`, so the request was skipped and `.criticalAlert`
-    // was never asked for at all. Asking when authorization is already settled
-    // shows no prompt, so the cost of always asking is nothing.
-    await requestCriticalAlertAuthorization();
+    // iOS asks for notification authorization in AppDelegate instead, because
+    // it has to include `.criticalAlert` and this plugin cannot. By the time
+    // this runs on iOS the answer is already settled, so the request below is a
+    // no-op there and does the real work everywhere else.
     let status = await PushNotifications.checkPermissions();
     if (status.receive === 'prompt' || status.receive === 'prompt-with-rationale') {
-      // Only reached when the native class is absent - the request above leaves
-      // an iOS build authorized, and this covers every other platform.
       status = await PushNotifications.requestPermissions();
     }
     if (status.receive === 'granted') await PushNotifications.register();

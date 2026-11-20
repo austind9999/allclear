@@ -264,9 +264,11 @@ override the ring/silent switch.
 because severity alone did not enforce the use Apple requires, and **granted on
 2026-11-20** once the relay narrowed them to a new Disaster on a host group
 named in `EAS_HOST_GROUPS` - the transmitter groups carrying EAS. The build
-carries the entitlement from 1.0.16 and asks for `.criticalAlert` in its
-permission prompt, which `@capacitor/push-notifications` cannot do on its own
-(see the plugin in `AppDelegate.swift`). `docs/DEPLOY.md` 2.3 has the full rule
+carries the entitlement from 1.0.16 and, from 1.0.18, asks for
+`.criticalAlert` in its permission prompt - which
+`@capacitor/push-notifications` cannot do on its own, and which a Capacitor
+plugin declared in the app target could not do either, because the bridge never
+discovered it. `AppDelegate` requests it directly at launch. `docs/DEPLOY.md` 2.3 has the full rule
 and the three device-side conditions.
 
 `docs/DEPLOY.md` covers internal distribution and the relay in full.

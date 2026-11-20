@@ -22,8 +22,6 @@ interface ScheduledNotification {
 const listeners = new Map<string, Listener>();
 const capacitor = { native: true, plugin: true, platform: 'ios' };
 const permissions = { receive: 'granted' as 'granted' | 'denied' | 'prompt' };
-/** How many times the native `.criticalAlert` request was attempted. */
-const criticalAlerts = { requests: 0 };
 const registerCalls: string[] = [];
 const channels: string[] = [];
 const scheduled: ScheduledNotification[] = [];
@@ -36,15 +34,6 @@ vi.mock('@capacitor/core', () => ({
   },
   // platform/http reaches for this; the store tests below never post natively.
   CapacitorHttp: { post: async () => ({ status: 200, data: {} }) },
-  // The native Critical Alerts class only exists in an iOS build. Rejecting is
-  // the honest stand-in for every other context, and the code under test has to
-  // carry on and fall back to the plugin's own permission request.
-  registerPlugin: () => ({
-    request: async () => {
-      criticalAlerts.requests += 1;
-      throw new Error('CriticalAlerts is not implemented on this platform');
-    },
-  }),
 }));
 
 vi.mock('@capacitor/push-notifications', () => ({
@@ -177,21 +166,6 @@ describe('startPush', () => {
     alertFor: vi.fn(() => ({ title: 'Disaster — KXYZ', body: 'kxyz-tx-01: Forward power low' })),
     onOpen: vi.fn(),
     fetchImpl,
-  });
-
-  // Shipped broken in 1.0.16: the native `.criticalAlert` request was gated on
-  // "iOS is about to prompt", so an install that had already granted
-  // notifications - every existing install - never asked for it, and the
-  // Critical Alerts switch never appeared in iOS Settings.
-  it('asks for critical alert authorization even when permission is already granted', async () => {
-    permissions.receive = 'granted';
-    criticalAlerts.requests = 0;
-    const fetchImpl = vi.fn(async () => new Response('{}', { status: 200 }));
-    const stop = await startPush(handlers(fetchImpl as unknown as typeof fetch));
-    expect(criticalAlerts.requests).toBe(1);
-    // and the failure to get it must not stop the normal registration
-    expect(registerCalls).toEqual(['register']);
-    await stop();
   });
 
   it('registers the token with the relay and unregisters it again on stop', async () => {

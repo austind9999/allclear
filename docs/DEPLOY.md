@@ -221,9 +221,18 @@ Three further things have to be true on the device, and none of them are code:
 
 - **`RELAY_VISIBLE_ALERTS=true`.** The critical _sound_ only exists on a visible alert. Without it
   `APNS_CRITICAL` has no effect at all.
-- **The phone authorised critical alerts.** iOS prompts once per install, and the app asks for
-  `.criticalAlert` in that prompt from 1.0.16. An install that granted notifications _before_ 1.0.16
-  will not be re-prompted: enable it under **Settings > Notifications > Allclear > Critical Alerts**.
+- **The phone authorised critical alerts.** `AppDelegate` asks for `.criticalAlert` alongside
+  alert/badge/sound at launch, from 1.0.18. iOS prompts once per install and will not extend an
+  existing grant, so **an install that answered the notification prompt before 1.0.18 has to be
+  deleted and reinstalled**. The switch under Settings > Notifications > Allclear does not appear
+  until the app has actually requested the authorization, and there is no way to request it again
+  for an install that has already answered - which is why it was missing after 1.0.16 and 1.0.17.
+
+  Those two builds made the request through a Capacitor plugin declared in the app target, and it
+  was never reached: the bridge did not discover an app-local `CAPBridgedPlugin`, and the
+  JavaScript side saw only a rejected promise it was swallowing. Doing it in `AppDelegate` depends
+  on nothing but UIKit.
+
 - **The severity switch for Disaster is on** in the app, as it has always been.
 
 The grant describes one use - a new Disaster on the EAS transmitter groups. Pointing
