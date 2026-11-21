@@ -8,7 +8,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
 
         window = UIWindow(windowScene: windowScene)
-        window?.rootViewController = CAPBridgeViewController()
+        // ScrollToTopViewController, not CAPBridgeViewController: it adds the
+        // status bar tap-to-top the web layer cannot detect on its own.
+        //
+        // The root controller is built here, in code. Info.plist still names
+        // Main.storyboard and the storyboard still describes a bridge
+        // controller, but neither is consulted for this - setting the class
+        // there changes nothing, which cost a build to discover.
+        window?.rootViewController = ScrollToTopViewController()
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)

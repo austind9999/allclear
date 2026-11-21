@@ -2,6 +2,44 @@ import UIKit
 import Capacitor
 import UserNotifications
 
+/// Makes tapping the iOS status bar return the list to the top.
+///
+/// iOS looks for the frontmost `UIScrollView` with `scrollsToTop` set and asks
+/// its delegate. Here that is the WebView's own scroll view, which never
+/// scrolls - the page is pinned and a `div` does the scrolling - so the gesture
+/// does nothing and the web layer is never told it happened.
+///
+/// Capacitor does not surface this. An earlier attempt listened for a
+/// `statusTap` window event on the strength of my memory that Capacitor
+/// dispatches one; it does not, and the string does not appear anywhere in the
+/// framework binary.
+///
+/// So: take the WebView's scroll view out of the running, put an empty one in
+/// its place, and let its delegate forward the tap to JavaScript. Capacitor's
+/// own scroll view delegate is left alone, which matters - it is the same
+/// object that handles navigation and script messages.
+final class ScrollToTopViewController: CAPBridgeViewController, UIScrollViewDelegate {
+    /// Zero-sized and never scrolled. It exists only to be the one scroll view
+    /// iOS asks about: with two candidates offering scrollsToTop, iOS picks
+    /// neither.
+    private let statusBarTapCatcher = UIScrollView()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        webView?.scrollView.scrollsToTop = false
+        statusBarTapCatcher.scrollsToTop = true
+        statusBarTapCatcher.delegate = self
+        statusBarTapCatcher.isUserInteractionEnabled = false
+        view.addSubview(statusBarTapCatcher)
+    }
+
+    func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+        webView?.evaluateJavaScript("window.dispatchEvent(new Event('statusTap'))")
+        // Nothing to scroll here; the web layer does the scrolling.
+        return false
+    }
+}
+
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
