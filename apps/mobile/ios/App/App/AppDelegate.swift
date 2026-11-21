@@ -4,38 +4,70 @@ import UserNotifications
 
 /// Makes tapping the iOS status bar return the list to the top.
 ///
-/// iOS looks for the frontmost `UIScrollView` with `scrollsToTop` set and asks
-/// its delegate. Here that is the WebView's own scroll view, which never
+/// `scrollsToTop` is the only route, and that is a measured conclusion rather
+/// than a preference. iOS does not deliver touches under the status bar to the
+/// app at all: a tap recognizer on the root view, with `cancelsTouchesInView`
+/// off, logs nothing for a tap at y=46 and fires normally at y=50 on a device
+/// reporting `statusBarFrame.height == 47`. The system's own window takes that
+/// strip exactly, which is why Apple exposes the gesture as a scroll view
+/// property and nothing else.
+///
+/// So iOS finds the frontmost `UIScrollView` offering `scrollsToTop` and asks
+/// its delegate. Here that would be the WebView's own scroll view, which never
 /// scrolls - the page is pinned and a `div` does the scrolling - so the gesture
-/// does nothing and the web layer is never told it happened.
+/// lands on a view that cannot act on it and the web layer is never told.
 ///
-/// Capacitor does not surface this. An earlier attempt listened for a
-/// `statusTap` window event on the strength of my memory that Capacitor
-/// dispatches one; it does not, and the string does not appear anywhere in the
-/// framework binary.
+/// This parks a tiny scroll view in front of it to be the one iOS asks about,
+/// and forwards the call to JavaScript. Three details decide whether that
+/// works, and the build that shipped without them did nothing:
 ///
-/// So: take the WebView's scroll view out of the running, put an empty one in
-/// its place, and let its delegate forward the tap to JavaScript. Capacitor's
-/// own scroll view delegate is left alone, which matters - it is the same
-/// object that handles navigation and script messages.
+///   - It must be the *only* candidate, so the WebView's is switched off.
+///     Two candidates and iOS scrolls neither.
+///   - It must be able to scroll: content taller than bounds, parked below the
+///     top. A zero-sized view with no content is not a candidate at all.
+///   - It must stay able to scroll, so the delegate returns `false` and leaves
+///     the offset where it is. Returning `true` scrolls it to the top once and
+///     it is never asked again.
+///
+/// None of this is testable before release. The Simulator does not deliver the
+/// gesture - verified with a single visible, genuinely scrollable candidate
+/// parked at offset 1500, which `scrollViewShouldScrollToTop` was never called
+/// for. A phone is the only test.
+///
+/// Earlier attempts, for anyone tempted to repeat them: 1.0.19 listened for a
+/// `statusTap` window event believing Capacitor dispatches one (it does not -
+/// the string is absent from the framework binary), and 1.0.20/1.0.21 used a
+/// catcher that was zero-sized, empty and non-interactive, failing every rule
+/// above.
 final class ScrollToTopViewController: CAPBridgeViewController, UIScrollViewDelegate {
-    /// Zero-sized and never scrolled. It exists only to be the one scroll view
-    /// iOS asks about: with two candidates offering scrollsToTop, iOS picks
-    /// neither.
-    private let statusBarTapCatcher = UIScrollView()
+    /// Invisible, 1pt square, and deliberately scrollable. It is never seen and
+    /// never scrolled - it exists only to be asked.
+    private let statusBarTapCatcher = UIScrollView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
 
     override func viewDidLoad() {
         super.viewDidLoad()
+
+        // Leave exactly one candidate in the window.
         webView?.scrollView.scrollsToTop = false
+
+        statusBarTapCatcher.backgroundColor = .clear
+        statusBarTapCatcher.showsVerticalScrollIndicator = false
+        // Without this iOS adds the safe area as a content inset, and the
+        // offset set below lands at the *adjusted* top instead of below it -
+        // measured as offset.y == -37 against a 47pt inset, which is the one
+        // state that makes a scroll view ineligible for the gesture.
+        statusBarTapCatcher.contentInsetAdjustmentBehavior = .never
+        statusBarTapCatcher.contentSize = CGSize(width: 1, height: 100)
+        statusBarTapCatcher.contentOffset = CGPoint(x: 0, y: 10)
         statusBarTapCatcher.scrollsToTop = true
         statusBarTapCatcher.delegate = self
-        statusBarTapCatcher.isUserInteractionEnabled = false
         view.addSubview(statusBarTapCatcher)
     }
 
     func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
         webView?.evaluateJavaScript("window.dispatchEvent(new Event('statusTap'))")
-        // Nothing to scroll here; the web layer does the scrolling.
+        // The web layer does the scrolling. Say no, so this view stays off its
+        // own top and remains a candidate for the next tap.
         return false
     }
 }
