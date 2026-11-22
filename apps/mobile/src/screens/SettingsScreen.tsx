@@ -4,8 +4,8 @@
  * (-> Board editor), device kinds, source details and, in demo mode, the
  * scenario switch.
  */
-import { useEffect, useState } from 'react';
-import type { FormEvent, ReactElement } from 'react';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
 import { Bell, Check } from '@phosphor-icons/react';
 import Screen from '@/components/Screen';
 import { Avatar, Chevron, Dot, Kicker, Seg, SevMark, SwitchRow } from '@/components/primitives';
@@ -66,38 +66,6 @@ const DEMO_OPTIONS: { key: DemoScenario; label: string }[] = [
 ];
 
 /** "7.0.3" -> "7.0" */
-/**
- * What the native side sees of the status bar tap gesture.
- *
- * Tapping the status bar to return to the top shipped broken three times
- * (1.0.19, 1.0.21, 1.0.22) because the gesture cannot be triggered in the
- * Simulator - that was verified directly, not assumed - so there was no way to
- * tell whether iOS was ever asking the app about it. This renders what the
- * native side publishes so the question can be answered from a real phone:
- * `taps` counts the times iOS actually asked, and `seen` lists the scroll
- * views claiming the gesture.
- *
- * Renders nothing anywhere else. `window.__allclearDiag` is set only by the
- * iOS wrapper (ios/App/App/AppDelegate.swift), so on the web and under test
- * this is absent and the line never appears.
- */
-function StatusTapDiagnostics(): ReactElement | null {
-  const [diag, setDiag] = useState<string | null>(null);
-
-  useEffect(() => {
-    const read = (): void => {
-      const value = (window as unknown as { __allclearDiag?: unknown }).__allclearDiag;
-      setDiag(typeof value === 'string' ? value : null);
-    };
-    read();
-    const id = window.setInterval(read, 1000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  if (diag === null) return null;
-  return <div className="settings-footer">status bar · {diag}</div>;
-}
-
 function majorMinor(version: string): string {
   const parts = version.split('.');
   const major = parts[0] ?? version;
@@ -548,8 +516,6 @@ export default function SettingsScreen() {
       <div className="settings-footer">
         {APP_NAME} {APP_VERSION} · native wrapper for push · {host}
       </div>
-
-      <StatusTapDiagnostics />
     </Screen>
   );
 }
