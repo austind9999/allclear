@@ -44,6 +44,12 @@ final class ScrollToTopViewController: CAPBridgeViewController, UIScrollViewDele
     /// never scrolled - it exists only to be asked.
     private let statusBarTapCatcher = UIScrollView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
 
+    /// How many times iOS has actually asked about the gesture. Surfaced in
+    /// Settings because this cannot be observed anywhere but a real phone -
+    /// see `publishDiagnostics()`.
+    private var tapCount = 0
+    private var diagnosticsTimer: Timer?
+
     override func viewDidLoad() {
         super.viewDidLoad()
 
@@ -62,10 +68,54 @@ final class ScrollToTopViewController: CAPBridgeViewController, UIScrollViewDele
         statusBarTapCatcher.scrollsToTop = true
         statusBarTapCatcher.delegate = self
         view.addSubview(statusBarTapCatcher)
+
+        // Re-assert the one precondition that could silently come undone, and
+        // keep the Settings readout current. Both are a single cheap
+        // assignment; the JS eval is one property set.
+        diagnosticsTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.webView?.scrollView.scrollsToTop = false
+            self.publishDiagnostics()
+        }
+    }
+
+    deinit {
+        diagnosticsTimer?.invalidate()
+    }
+
+    /// Publishes what the native side can see to `window.__allclearDiag`, which
+    /// the Settings footer renders.
+    ///
+    /// This exists because the status bar gesture cannot be triggered in the
+    /// Simulator - verified directly - so three builds shipped without anyone
+    /// being able to tell whether iOS was asking at all. `taps` answers exactly
+    /// that, and `candidates` shows whether something other than the catcher
+    /// has claimed the gesture.
+    private func publishDiagnostics() {
+        guard let webView else { return }
+        var candidates: [String] = []
+        if let window = view.window {
+            func walk(_ v: UIView) {
+                if let sv = v as? UIScrollView, sv.scrollsToTop {
+                    let tag = sv === statusBarTapCatcher ? "catcher"
+                        : (sv === webView.scrollView ? "webview" : String(describing: type(of: sv)))
+                    candidates.append("\(tag)@\(Int(sv.contentOffset.y))/\(Int(sv.contentSize.height))")
+                }
+                v.subviews.forEach(walk)
+            }
+            walk(window)
+        }
+        let summary = "taps=\(tapCount) seen=[\(candidates.joined(separator: " "))]"
+        let escaped = summary
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "'", with: "\\'")
+        webView.evaluateJavaScript("window.__allclearDiag='\(escaped)'")
     }
 
     func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+        tapCount += 1
         webView?.evaluateJavaScript("window.dispatchEvent(new Event('statusTap'))")
+        publishDiagnostics()
         // The web layer does the scrolling. Say no, so this view stays off its
         // own top and remains a candidate for the next tap.
         return false
