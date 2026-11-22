@@ -40,9 +40,22 @@ import UserNotifications
 /// catcher that was zero-sized, empty and non-interactive, failing every rule
 /// above.
 final class ScrollToTopViewController: CAPBridgeViewController, UIScrollViewDelegate {
-    /// Invisible, 1pt square, and deliberately scrollable. It is never seen and
-    /// never scrolled - it exists only to be asked.
-    private let statusBarTapCatcher = UIScrollView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+    /// Spans the whole status bar strip, and must keep doing so - see
+    /// `viewDidLayoutSubviews`. It is fully transparent, so it is never seen.
+    ///
+    /// It was 1pt square until 1.0.24, and on a real phone that reported
+    /// `taps=0` with the catcher as the *only* candidate in the window: iOS
+    /// had an eligible scroll view and still never asked it. The explanation
+    /// that fits is that the search is positional - iOS looks for the scroll
+    /// view under the point that was tapped - so a 1pt view in the corner was
+    /// never under anyone's finger. Covering the strip satisfies that reading
+    /// and the plain "frontmost candidate" reading at the same time.
+    ///
+    /// Covering the strip costs nothing, because iOS does not deliver touches
+    /// there to the app at all (measured: nothing arrives at y=46, everything
+    /// arrives at y=50, against a 47pt bar). So this intercepts no touch the
+    /// web layer would otherwise have received.
+    private let statusBarTapCatcher = UIScrollView()
 
     /// How many times iOS has actually asked about the gesture. Surfaced in
     /// Settings because this cannot be observed anywhere but a real phone -
@@ -63,11 +76,10 @@ final class ScrollToTopViewController: CAPBridgeViewController, UIScrollViewDele
         // measured as offset.y == -37 against a 47pt inset, which is the one
         // state that makes a scroll view ineligible for the gesture.
         statusBarTapCatcher.contentInsetAdjustmentBehavior = .never
-        statusBarTapCatcher.contentSize = CGSize(width: 1, height: 100)
-        statusBarTapCatcher.contentOffset = CGPoint(x: 0, y: 10)
         statusBarTapCatcher.scrollsToTop = true
         statusBarTapCatcher.delegate = self
         view.addSubview(statusBarTapCatcher)
+        layOutTapCatcher()
 
         // Re-assert the one precondition that could silently come undone, and
         // keep the Settings readout current. Both are a single cheap
@@ -81,6 +93,33 @@ final class ScrollToTopViewController: CAPBridgeViewController, UIScrollViewDele
 
     deinit {
         diagnosticsTimer?.invalidate()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        layOutTapCatcher()
+    }
+
+    /// Keeps the catcher covering the status bar strip, in front, and parked
+    /// just below its own top.
+    ///
+    /// Re-run on every layout pass because all three can come undone: the
+    /// strip changes width on rotation, Capacitor adds its own subviews after
+    /// `viewDidLoad`, and a scroll view that has been scrolled to its top is
+    /// no longer a candidate for the gesture.
+    private func layOutTapCatcher() {
+        let height = max(statusBarHeight(), 20)
+        statusBarTapCatcher.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: height)
+        statusBarTapCatcher.contentSize = CGSize(width: view.bounds.width, height: height + 100)
+        if statusBarTapCatcher.contentOffset.y < 1 {
+            statusBarTapCatcher.contentOffset = CGPoint(x: 0, y: 10)
+        }
+        view.bringSubviewToFront(statusBarTapCatcher)
+    }
+
+    private func statusBarHeight() -> CGFloat {
+        let reported = view.window?.windowScene?.statusBarManager?.statusBarFrame.height ?? 0
+        return reported > 0 ? reported : view.safeAreaInsets.top
     }
 
     /// Publishes what the native side can see to `window.__allclearDiag`, which
@@ -99,7 +138,8 @@ final class ScrollToTopViewController: CAPBridgeViewController, UIScrollViewDele
                 if let sv = v as? UIScrollView, sv.scrollsToTop {
                     let tag = sv === statusBarTapCatcher ? "catcher"
                         : (sv === webView.scrollView ? "webview" : String(describing: type(of: sv)))
-                    candidates.append("\(tag)@\(Int(sv.contentOffset.y))/\(Int(sv.contentSize.height))")
+                    candidates.append("\(tag)@\(Int(sv.contentOffset.y))/\(Int(sv.contentSize.height))"
+                        + "+\(Int(sv.frame.width))x\(Int(sv.frame.height))")
                 }
                 v.subviews.forEach(walk)
             }
