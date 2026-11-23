@@ -301,9 +301,9 @@ export default function SettingsScreen() {
           );
         })}
         <p className="settings-note">
-          Only for a Disaster on the EAS transmitter groups, the one alert that ignores the
-          ring/silent switch. Everything else uses the system sound and obeys Focus. Takes effect on
-          the next real alert, not the test button above, which never sends a critical alert.
+          Only for a new Disaster on the EAS transmitter groups, the one alert that ignores the
+          ring/silent switch. Everything else uses the system sound. Takes effect on the next real
+          alert, not the test button above, which never sends a critical alert.
         </p>
       </section>
 

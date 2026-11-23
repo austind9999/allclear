@@ -299,8 +299,24 @@ Generate new private key_. This JSON file is what `FCM_SERVICE_ACCOUNT_PATH` poi
 pnpm build && pnpm --filter @allclear/mobile exec cap sync
 ```
 
-then archive in Xcode and generate a signed bundle in Android Studio. Bump the version in
-`apps/mobile/package.json`, the Xcode target and `android/app/build.gradle` together.
+then archive in Xcode. (This export has no Android project; add one with `cap add android` per
+2.4 if you need it, and bump `android/app/build.gradle` alongside the rest.)
+
+The version lives in **three places that must always agree**, and the scheme is `1.0.N` with build
+`N`:
+
+| Where                                               | Key                             |
+| --------------------------------------------------- | ------------------------------- |
+| `apps/mobile/ios/App/App.xcodeproj/project.pbxproj` | `MARKETING_VERSION` = `1.0.N`   |
+| `apps/mobile/ios/App/App.xcodeproj/project.pbxproj` | `CURRENT_PROJECT_VERSION` = `N` |
+| `apps/mobile/src/config.ts`                         | `APP_VERSION` = `'1.0.N'`       |
+
+Both pbxproj keys appear **twice**, once per build configuration, so that is four lines to edit.
+`APP_VERSION` is what the Settings footer renders and is the only copy on the web side - miss it
+and TestFlight shows the new build while the app's own footer still reads the old one.
+`Info.plist` reads both values from the build settings via `$(MARKETING_VERSION)` and
+`$(CURRENT_PROJECT_VERSION)`, so it never needs editing. `apps/mobile/package.json` is **not** part
+of the scheme and does not track the app version.
 
 ---
 
@@ -433,10 +449,11 @@ The cost, honestly:
 - An iOS app the user **force-quit** from the app switcher runs no background handler at all -
   nothing appears until they open Allclear again. Android behaves the same way for an app that was
   **force-stopped** in system settings, though a merely backgrounded app is woken normally.
-- **Critical Alerts do not apply**, and for this app are not obtainable at all (section 2.3).
-  Where a deployment does hold the entitlement, the level is not the obstacle - it is a property of
-  the notification content either way - but only the relay builds the full-volume _critical sound_,
-  so `APNS_CRITICAL=true` has no effect unless `RELAY_VISIBLE_ALERTS=true` as well.
+- **Critical Alerts do not apply on this path**, though not because the entitlement is missing:
+  Apple granted it on 2026-11-20 and the build has carried it since 1.0.16 (section 2.3). The
+  interruption level is not the obstacle either, being a property of the notification content. What
+  only the relay can build is the full-volume _critical sound_, so `APNS_CRITICAL=true` has no
+  effect unless `RELAY_VISIBLE_ALERTS=true` as well.
 - The iOS build must have **Background Modes → Remote notifications** (section 2.3); without it the
   background push wakes nothing.
 

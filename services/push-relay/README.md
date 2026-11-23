@@ -288,8 +288,7 @@ platforms make no promise about that.
   app is opened again. (Android is more forgiving: a high-priority data message wakes an app that
   was merely backgrounded, but a **force-stopped** app - _Settings → Apps → Force stop_ - is also
   never woken.)
-- **Critical Alerts need a visible alert**, where they are available at all (section 5 - Apple
-  refused the entitlement for the Allclear iOS app). The full-volume _sound_ lives in the aps alert
+- **Critical Alerts need a visible alert** (section 5). The full-volume _sound_ lives in the aps alert
   payload and only the relay builds it, so `APNS_CRITICAL=true` only has an effect when
   `RELAY_VISIBLE_ALERTS=true` as well. The interruption level itself is not the obstacle: it is a
   property of the notification content, and a locally raised notification can be `.critical` too.
@@ -359,18 +358,32 @@ muted or in Do Not Disturb. They need `RELAY_VISIBLE_ALERTS=true` (the level liv
 payload the relay sends) plus an entitlement Apple grants per app, and Apple grants it only to apps
 that can **enforce** a medical, home-security or public-safety use.
 
-A general-purpose monitoring client cannot: nothing stops an administrator labelling a disk-space
-warning "Disaster". The entitlement was requested for the Allclear iOS app on 2026-09-08 and again
-on 2026-09-13, and refused both times with that reasoning, so `APNS_CRITICAL` stays `false` for
-that deployment. If your own build has been granted the entitlement, enable **Critical Alerts** on
-the App ID, add `com.apple.developer.usernotifications.critical-alerts` to its entitlements, add
-`.criticalAlert` to the push plugin's `requestAuthorization` options, then set `APNS_CRITICAL=true`
-and `RELAY_VISIBLE_ALERTS=true` here.
+A general-purpose monitoring client usually cannot: nothing stops an administrator labelling a
+disk-space warning "Disaster". Allclear was refused on that reasoning on 2026-09-08 and again on
+2026-09-13. It was **granted on 2026-11-20**, at the third request, once the ask was scoped to the
+EAS transmitter groups - the hosts carrying Emergency Alert System traffic, which is a public-safety
+obligation rather than a general monitoring convenience. The build has carried
+`com.apple.developer.usernotifications.critical-alerts` since 1.0.16.
 
-Without it, the ways to ring a muted phone are outside the app: add it to the _Allowed Apps_ of the
-on-call Focus, use an Apple Watch (it taps the wrist regardless of the mute switch), or add a
-Zabbix escalation step that calls or texts through a telephony provider from a contact with
-**Emergency Bypass** enabled.
+Enabling it on a deployment takes **four** things, and the feature fails closed and silent if any
+one of them is missing:
+
+1. **Critical Alerts** enabled on the App ID, and
+   `com.apple.developer.usernotifications.critical-alerts` in the app's entitlements.
+2. The app must request `.criticalAlert` when it asks for notification authorization. This is
+   **not** done through the Capacitor push plugin - `requestPermissions()` has no option for it.
+   Allclear does it natively in `ios/App/App/AppDelegate.swift`. Without `.criticalAlert` in the
+   request, iOS never records a critical-alert setting for the app, the user is never shown the
+   switch, and the entitlement on its own does nothing at all.
+3. `APNS_CRITICAL=true` **and** `RELAY_VISIBLE_ALERTS=true` here. The critical sound only exists on
+   a visible alert.
+4. `EAS_HOST_GROUPS` listing the transmitter groups. `isEasCritical()` fails closed: with the list
+   empty nothing qualifies, every Disaster sends as Time Sensitive instead, and no error is raised.
+
+Where it is not available, the ways to ring a muted phone are outside the app: add Allclear to the
+_Allowed Apps_ of the on-call Focus, use an Apple Watch (it taps the wrist regardless of the mute
+switch), or add a Zabbix escalation step that calls or texts through a telephony provider from a
+contact with **Emergency Bypass** enabled.
 
 ## 6. FCM setup (Android)
 
@@ -517,7 +530,7 @@ curl -s https://push.example.com/healthz
 | App shows `403 server_not_allowed` while registering                                  | The Zabbix origin is not in `ALLOWED_ZABBIX_SERVERS` (compare scheme, host **and** port), or it is `http://` and `ALLOW_HTTP_ZABBIX` is `false`.                                                                                                                                                                                                                                   |
 | App shows `403 invalid_session`                                                       | Zabbix rejected the session (expired, auto-logout, server upgrade). Signing in again re-registers.                                                                                                                                                                                                                                                                                 |
 | App shows `502 zabbix_unreachable`                                                    | The relay cannot reach the user's Zabbix: DNS, firewall, or a private CA the relay does not trust. Mount the CA and set `NODE_EXTRA_CA_CERTS=/keys/ca.pem`, or use a public certificate on Zabbix.                                                                                                                                                                                 |
-| Pushes arrive but do not break through Focus                                          | Only a **new Disaster problem** is Time Sensitive; High, lower severities, recoveries and updates respect Focus by design. Check the build carries the Time Sensitive capability (1.0.10 and later do) and that `RELAY_VISIBLE_ALERTS=true`. Nothing Allclear sends overrides the mute switch - see section 5.                                                                     |
+| Pushes arrive but do not break through Focus                                          | Only a **new Disaster problem** is Time Sensitive; High, lower severities, recoveries and updates respect Focus by design. Check the build carries the Time Sensitive capability (1.0.10 and later do) and that `RELAY_VISIBLE_ALERTS=true`. Only a new Disaster on a group in `EAS_HOST_GROUPS` overrides the mute switch, and only with `APNS_CRITICAL=true` - see section 5.    |
 | Nothing appears on iOS until the app is opened                                        | A force-quit iOS app runs no background handler, and iOS never delivers the silent form to the app at all - section 4.2. `RELAY_VISIBLE_ALERTS=true` is required on iOS.                                                                                                                                                                                                           |
 | Nothing appears on Android and the log says `"sent":1`                                | The app was **force-stopped** (_Settings → Apps → Allclear → Force stop_), so Android delivers no data message to it. Opening the app once is enough. Also check the notification permission (Android 13+) is granted.                                                                                                                                                             |
 | A notification arrives while the phone is in a Focus mode                             | Expected for a new Disaster problem: that one case is Time Sensitive. Anything else means the Focus is allowing Allclear through - check its settings. A severity whose switch is off never notifies at all.                                                                                                                                                                       |

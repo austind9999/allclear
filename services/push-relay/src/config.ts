@@ -270,7 +270,7 @@ export function loadConfig(env: Env = process.env): LoadedConfig {
   }
   if (!apns?.critical && easHostGroups.length > 0) {
     warnings.push(
-      `EAS_HOST_GROUPS lists ${easHostGroups.length} group(s) but APNS_CRITICAL is false, so Disaster problems on them send as Time Sensitive. That is the correct setting until Apple grants the Critical Alerts entitlement.`,
+      `EAS_HOST_GROUPS lists ${easHostGroups.length} group(s) but APNS_CRITICAL is false, so Disaster problems on them send as Time Sensitive. Apple granted the entitlement on 2026-11-20 and the build has carried it since 1.0.16, so set APNS_CRITICAL=true if those should ring a muted phone.`,
     );
   }
 
