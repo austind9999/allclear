@@ -324,7 +324,7 @@ describe('SettingsScreen', () => {
     expect(screen.queryByRole('switch', { name: /^Quiet hours/ })).toBeNull();
     expect(screen.queryByLabelText('Quiet hours start')).toBeNull();
     expect(screen.queryByLabelText('Quiet hours end')).toBeNull();
-    expect(screen.getByText(/Silencing follows the Focus mode on your iPhone/)).toBeTruthy();
+    expect(screen.getByText(/There are no quiet hours in the app/)).toBeTruthy();
   });
 
   it('describes the source: version, counts, connection and poll interval', () => {
@@ -422,7 +422,7 @@ describe('SettingsScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(
-      screen.getByText(`${APP_NAME} ${APP_VERSION} · native wrapper for push · zabbix.example.com`),
+      screen.getByText(`${APP_NAME} ${APP_VERSION} · push needs the app · zabbix.example.com`),
     ).toBeTruthy();
   });
 });

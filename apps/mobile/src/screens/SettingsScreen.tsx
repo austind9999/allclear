@@ -259,13 +259,12 @@ export default function SettingsScreen() {
           );
         })}
         <p className="settings-note">
-          Silencing follows the Focus mode on your iPhone. There are no in-app quiet hours: a
-          severity that is switched on pushes at any hour. A new Disaster problem breaks through a
-          Focus; every other severity, and every recovery, waits for it. A new Disaster on the EAS
-          transmitter groups goes further and sounds even when this phone is muted; a Disaster
-          anywhere else does not. The button below sends a real push to this phone through the
-          relay, at the highest severity you have switched on; on the web it shows an in-app
-          preview.
+          A severity you switch on pushes at any hour. There are no quiet hours in the app —
+          silencing is Focus on your iPhone. A new Disaster problem breaks through Focus. Everything
+          else waits for Focus, recoveries included. A new Disaster on the EAS transmitter groups
+          also sounds when your phone is muted. A Disaster anywhere else does not. The button below
+          sends a real push to this phone through the relay, at the highest severity you have on. On
+          the web you get an in-app preview instead.
         </p>
         <button
           type="button"
@@ -302,10 +301,9 @@ export default function SettingsScreen() {
           );
         })}
         <p className="settings-note">
-          The sound a Disaster on the EAS transmitter groups makes when it rings through the
-          ring/silent switch. It changes nothing else: every other notification uses the system
-          sound and obeys Focus. Takes effect on the next alert, not on the test button above, which
-          never sends a critical alert.
+          Only for a Disaster on the EAS transmitter groups, the one alert that ignores the
+          ring/silent switch. Everything else uses the system sound and obeys Focus. Takes effect on
+          the next real alert, not the test button above, which never sends a critical alert.
         </p>
       </section>
 
@@ -496,8 +494,8 @@ export default function SettingsScreen() {
           meta={`${prefs.pollSeconds} s`}
         />
         <p className="settings-note">
-          Acknowledgements, messages, severity changes, suppression, closing and maintenance all go
-          through the Zabbix API, so the desktop frontend and the app always agree.
+          Acks, messages, severity changes, suppression, closing and maintenance all go through the
+          Zabbix API, so the desktop frontend and the app always agree.
         </p>
       </section>
 
@@ -514,7 +512,7 @@ export default function SettingsScreen() {
       ) : null}
 
       <div className="settings-footer">
-        {APP_NAME} {APP_VERSION} · native wrapper for push · {host}
+        {APP_NAME} {APP_VERSION} · push needs the app · {host}
       </div>
     </Screen>
   );
