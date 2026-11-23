@@ -40,11 +40,13 @@ export default function Screen({
   const ref = useRef<HTMLDivElement>(null);
 
   // Tapping the iOS status bar should return the list to the top. Nothing
-  // dispatches `statusTap` on its own - not Capacitor, not the system. The
-  // native side recognises the tap and dispatches it here
-  // (ios/App/App/AppDelegate.swift, which explains why it does not use the
-  // system `scrollsToTop` gesture). On every other platform nothing dispatches
-  // it and this listener simply never fires.
+  // dispatches `statusTap` on its own - not Capacitor, not the system. iOS
+  // never delivers a touch under the status bar to the app at all, so the
+  // native side cannot recognise the tap directly; it catches it the only way
+  // there is, with a hidden `scrollsToTop` scroll view, and dispatches this
+  // event from that view's delegate (ios/App/App/AppDelegate.swift, which
+  // explains what the view has to look like for iOS to ask it). On every other
+  // platform nothing dispatches it and this listener simply never fires.
   useEffect(() => {
     const toTop = (): void => {
       const el = ref.current;
