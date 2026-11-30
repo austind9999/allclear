@@ -89,23 +89,37 @@ Deployments that would rather have a guaranteed page than depend on the app bein
 
 ## 3. Endpoints
 
-| Method and path             | Caller  | Auth                       | Success                                   |
-| --------------------------- | ------- | -------------------------- | ----------------------------------------- |
-| `GET /healthz`              | anyone  | none                       | `200 {"ok":true,"apns":true,"fcm":false}` |
-| `POST /devices`             | the app | a valid Zabbix session id  | `200 {"registered":true}`                 |
-| `DELETE /devices/:token`    | the app | the token itself           | `204`                                     |
-| `POST /devices/:token/test` | the app | the token itself           | `200 {"sent":1,"suppressed":false}`       |
-| `POST /notify`              | Zabbix  | header `x-allclear-secret` | `200 {"sent":1,"failed":0}`               |
+| Method and path             | Caller  | Auth                       | Success                                               |
+| --------------------------- | ------- | -------------------------- | ----------------------------------------------------- |
+| `GET /healthz`              | anyone  | none                       | `200 {"ok":true,"apns":true,"fcm":false,"build":{…}}` |
+| `POST /devices`             | the app | a valid Zabbix session id  | `200 {"registered":true}`                             |
+| `DELETE /devices/:token`    | the app | the token itself           | `204`                                                 |
+| `POST /devices/:token/test` | the app | the token itself           | `200 {"sent":1,"suppressed":false}`                   |
+| `POST /notify`              | Zabbix  | header `x-allclear-secret` | `200 {"sent":1,"failed":0}`                           |
 
 ### `GET /healthz`
 
 ```sh
 curl -s https://push.example.com/healthz
-# {"ok":true,"apns":true,"fcm":true}
+# {"ok":true,"apns":true,"fcm":true,
+#  "build":{"version":"0.1.0","sha":"682a920","startedAt":"2026-11-30T21:18:15.866Z"}}
 ```
 
 `apns` / `fcm` say whether that platform's sender initialised (key file readable, service account
 valid). A relay with both `false` starts fine but can only log.
+
+`build` is there so **"is the deployed relay running the current code?" is one request rather than
+a trawl through boot logs**:
+
+- `version` comes from the relay's own `package.json`.
+- `sha` is the commit the image was built from, or `null` when nobody supplied one. It **cannot**
+  be discovered at runtime - the Docker build context is `services/push-relay`, which has no
+  `.git` - so it has to be passed in, either as a build argument
+  (`docker build --build-arg GIT_SHA=$(git rev-parse --short HEAD) services/push-relay`) or, on a
+  platform that builds from a tarball and offers no build arguments, as an `ALLCLEAR_BUILD_SHA`
+  environment variable on the deployment. It reports `null` rather than guessing.
+- `startedAt` needs no cooperation from the build at all, and answers the question people usually
+  mean: a timestamp later than your deploy proves the process actually restarted.
 
 ### `POST /devices`
 
@@ -507,6 +521,8 @@ curl -s https://push.example.com/healthz
 - `ok` is `true` whenever the process is serving; `apns` / `fcm` tell you which senders
   initialised at start-up. A platform that is `false` when you expected `true` means a missing or
   unreadable key; the reason is in the first log lines after start.
+- `build.startedAt` later than your deploy means the process restarted on the new image.
+  `build.sha` pins down exactly which commit, when the image was built with one (section 3).
 - The Dockerfile's `HEALTHCHECK` polls the same path every 30 s; `docker ps` shows `healthy`.
 - Monitor the relay from Zabbix itself: an HTTP agent item on `https://push.example.com/healthz`
   with a JSONPath preprocessing step `$.ok` (and `$.apns`, `$.fcm`), and a trigger when any of

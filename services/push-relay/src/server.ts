@@ -7,7 +7,7 @@
  * the user's OWN Zabbix server (user.checkAuthentication), so the relay has no
  * accounts of its own.
  *
- *  GET    /healthz          → { ok, apns, fcm }
+ *  GET    /healthz          → { ok, apns, fcm, build: { version, sha, startedAt } }
  *  POST   /devices          { deviceToken, platform, zabbixServer, sessionid }
  *  DELETE /devices/:token
  *  POST   /notify           Zabbix webhook body + header x-allclear-secret

@@ -27,13 +27,62 @@ describe('GET /healthz', () => {
     const t = open({ platforms: ['ios'] });
     const res = await t.app.inject({ method: 'GET', url: '/healthz' });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ ok: true, apns: true, fcm: false });
+    expect(res.json()).toMatchObject({ ok: true, apns: true, fcm: false });
   });
 
   it('reports both platforms when both senders exist', async () => {
     const t = open();
     const res = await t.app.inject({ method: 'GET', url: '/healthz' });
-    expect(res.json()).toEqual({ ok: true, apns: true, fcm: true });
+    expect(res.json()).toMatchObject({ ok: true, apns: true, fcm: true });
+  });
+
+  it('reports the running build so a deploy can be confirmed without reading logs', async () => {
+    const t = open();
+    const { build } = (await t.app.inject({ method: 'GET', url: '/healthz' })).json();
+    // version comes from this package's own package.json, not a literal, so
+    // assert it was actually read rather than pinning the number.
+    expect(build.version).toEqual(expect.any(String));
+    expect(build.version).not.toBe('unknown');
+    expect(Number.isNaN(Date.parse(build.startedAt))).toBe(false);
+  });
+
+  it('reports sha null when the image was built without one, rather than guessing', async () => {
+    const before = process.env.ALLCLEAR_BUILD_SHA;
+    delete process.env.ALLCLEAR_BUILD_SHA;
+    try {
+      const t = open();
+      const { build } = (await t.app.inject({ method: 'GET', url: '/healthz' })).json();
+      expect(build.sha).toBeNull();
+    } finally {
+      if (before === undefined) delete process.env.ALLCLEAR_BUILD_SHA;
+      else process.env.ALLCLEAR_BUILD_SHA = before;
+    }
+  });
+
+  it('reports the sha the image was built with', async () => {
+    const before = process.env.ALLCLEAR_BUILD_SHA;
+    process.env.ALLCLEAR_BUILD_SHA = '  deadbee  ';
+    try {
+      const t = open();
+      const { build } = (await t.app.inject({ method: 'GET', url: '/healthz' })).json();
+      expect(build.sha).toBe('deadbee');
+    } finally {
+      if (before === undefined) delete process.env.ALLCLEAR_BUILD_SHA;
+      else process.env.ALLCLEAR_BUILD_SHA = before;
+    }
+  });
+
+  it('treats a blank sha as absent', async () => {
+    const before = process.env.ALLCLEAR_BUILD_SHA;
+    process.env.ALLCLEAR_BUILD_SHA = '   ';
+    try {
+      const t = open();
+      const { build } = (await t.app.inject({ method: 'GET', url: '/healthz' })).json();
+      expect(build.sha).toBeNull();
+    } finally {
+      if (before === undefined) delete process.env.ALLCLEAR_BUILD_SHA;
+      else process.env.ALLCLEAR_BUILD_SHA = before;
+    }
   });
 });
 

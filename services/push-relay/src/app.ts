@@ -5,6 +5,7 @@
  * a fake verifier and fake senders, then drive it with `app.inject()`.
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { createRequire } from 'node:module';
 import Fastify from 'fastify';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { RelayConfig } from './config.js';
@@ -19,6 +20,42 @@ import { hashToken } from './store.js';
 import { ZabbixUnreachableError, isAllowedServer, normaliseZabbixServer } from './zabbix.js';
 import type { SessionVerifier } from './zabbix.js';
 import { parseDevicePrefs } from './notifyFilter.js';
+
+/**
+ * What `/healthz` reports about the running image, so "is the deployed relay
+ * current?" is one request instead of reading boot logs in CapRover.
+ *
+ * `sha` is the only reliable answer to that, and it cannot be discovered at
+ * runtime: the Docker build context is this folder, which has no `.git`. It
+ * has to be passed in at build time (`--build-arg GIT_SHA=...`, which the
+ * Dockerfile turns into ALLCLEAR_BUILD_SHA) or set as an environment variable
+ * on the deployment. When nobody does either it is `null` rather than a guess.
+ *
+ * `startedAt` needs no cooperation and still answers the usual question -
+ * whether a deploy actually restarted the process.
+ */
+export interface BuildInfo {
+  /** From package.json. `'unknown'` if it could not be read. */
+  version: string;
+  /** Short commit of the image, or null when it was not supplied. */
+  sha: string | null;
+  /** ISO 8601, captured when the app was built. */
+  startedAt: string;
+}
+
+/**
+ * Resolves to this package's own package.json from `src/` under tsx, from
+ * `dist/` in the image, and from the test runner - the file sits one level up
+ * in all three.
+ */
+function readVersion(): string {
+  try {
+    const pkg = createRequire(import.meta.url)('../package.json') as { version?: unknown };
+    return typeof pkg.version === 'string' ? pkg.version : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 
 export interface AppOptions {
   config: Pick<
@@ -39,6 +76,8 @@ export interface AppOptions {
   /** Override the limiter on POST /devices/:token/test (tests). Default: 5 per minute per key. */
   testLimiter?: TokenBucketLimiter;
   dedupe?: NotifierOptions['dedupe'];
+  /** Override what /healthz reports (tests). */
+  build?: BuildInfo;
 }
 
 /** Requests per minute per source address, before any credential is checked. */
@@ -167,6 +206,11 @@ export function buildApp(options: AppOptions): FastifyInstance {
   const registerLimiter =
     options.registerLimiter ?? new TokenBucketLimiter(REGISTRATIONS_PER_MINUTE, 60_000);
   const testLimiter = options.testLimiter ?? new TokenBucketLimiter(TEST_PUSHES_PER_MINUTE, 60_000);
+  const build: BuildInfo = options.build ?? {
+    version: readVersion(),
+    sha: process.env.ALLCLEAR_BUILD_SHA?.trim() || null,
+    startedAt: new Date().toISOString(),
+  };
   const app = Fastify({
     logger: options.logger ?? false,
     // Requests are logged by hand below with the route pattern, never the raw
@@ -195,6 +239,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     ok: true,
     apns: senders.ios !== undefined,
     fcm: senders.android !== undefined,
+    build,
   }));
 
   /**
