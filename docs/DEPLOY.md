@@ -318,6 +318,30 @@ and TestFlight shows the new build while the app's own footer still reads the ol
 `$(CURRENT_PROJECT_VERSION)`, so it never needs editing. `apps/mobile/package.json` is **not** part
 of the scheme and does not track the app version.
 
+#### TestFlight release notes
+
+Once the upload has finished processing, set the "What to Test" text with:
+
+```sh
+export ASC_APP_ID=...        # the app's numeric App Store Connect id
+export ASC_KEY_ID=...        # API key id; the .p8 lives at
+                             # ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
+export ASC_ISSUER_ID=...     # issuer id for that key
+scripts/testflight-notes.sh <buildNumber> <notesFile>
+```
+
+The values are deliberately not committed. It exits `3` if the build has not arrived yet and `4`
+if Apple is still processing it, so waiting for processing is a loop around those two codes - see
+the header of the script.
+
+It shells out to `curl` rather than using Node's `fetch`, and that is not an accident: **Node
+cannot verify `api.appstoreconnect.apple.com`.** It receives the genuine Apple chain and has
+`DigiCert Global Root G3` among its bundled roots - the intermediate's signature even verifies
+against that root's public key - but the name comparison fails, so it reports
+`UNABLE_TO_GET_ISSUER_CERT_LOCALLY`. `node --use-system-ca` does not help and it is not a proxy;
+it reproduces on different machines with the same Node build. `curl` uses the macOS keychain and
+works, so Node is used only to sign the JWT, which needs no network.
+
 ---
 
 ## 3. Internal distribution
