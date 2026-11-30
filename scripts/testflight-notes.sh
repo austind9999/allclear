@@ -128,7 +128,6 @@ else:
                      "attributes": {"locale": "en-US", "whatsNew": n},
                      "relationships": {"build": {"data": {"type": "builds", "id": bid}}}}}
 json.dump(body, open(out, "w"))
-print(len(n))
 PY
 CHARS=$(python3 -I -c "import sys;print(len(open(sys.argv[1],encoding='utf-8').read().strip()))" "$NOTES_FILE")
 
