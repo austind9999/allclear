@@ -165,6 +165,55 @@ describe('POST /devices', () => {
     expect(t.store.size).toBe(0);
   });
 
+  // The app's demo mode reports a placeholder host that does not resolve, so a
+  // session against it can never be verified. Without this the App Review
+  // tester's "Send a test notification" cannot work at all.
+  it('registers a demo device without contacting Zabbix', async () => {
+    const t = open();
+    const res = await register(t, {
+      deviceToken: APNS_TOKEN,
+      platform: 'ios',
+      zabbixServer: 'https://zabbix.demo.example',
+      sessionid: 'demo-session',
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ registered: true });
+    // never reaches out for a host that does not exist
+    expect(t.verifier.calls).toHaveLength(0);
+    expect(t.store.get(APNS_TOKEN)).toMatchObject({
+      zabbixServer: 'https://zabbix.demo.example',
+      username: 'demo@zabbix.demo.example',
+      userid: 'demo',
+    });
+  });
+
+  it('lets a demo device through even with an allowlist set', async () => {
+    const t = open({ allowedZabbixServers: ['https://zabbix.example.com'] });
+    const res = await register(t, {
+      deviceToken: APNS_TOKEN,
+      platform: 'ios',
+      zabbixServer: 'https://zabbix.demo.example/',
+      sessionid: 'demo-session',
+    });
+    expect(res.statusCode).toBe(200);
+    expect(t.verifier.calls).toHaveLength(0);
+  });
+
+  it('does not treat a lookalike of the demo host as the demo', async () => {
+    const t = open();
+    const res = await register(t, {
+      deviceToken: APNS_TOKEN,
+      platform: 'ios',
+      zabbixServer: 'https://zabbix.demo.example.evil.test',
+      sessionid: 'ada-session',
+    });
+    // falls through to the normal path, which verifies
+    expect(t.verifier.calls).toHaveLength(1);
+    expect(res.statusCode).toBe(200);
+    expect(t.store.get(APNS_TOKEN)?.username).toBe(ADA.username);
+  });
+
   it('answers 403 for a server outside ALLOWED_ZABBIX_SERVERS', async () => {
     const t = open({ allowedZabbixServers: ['https://zabbix.example.com'] });
     const res = await register(t, {

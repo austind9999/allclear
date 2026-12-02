@@ -177,6 +177,11 @@ Open <http://localhost:5173> and tap **Try it with sample data**. Demo mode runs
 browser against the invented fixtures, emulates the Zabbix API for every write, and ships three
 scenarios (all clear, degraded, major), so you can click through every screen without a server.
 
+The same demo opens from the sign-in form: **leave the server box empty** and sign in as `demo`
+(or `ada`) with the password `demo`. That exists so the app can be reviewed - by Apple among others
+
+- without handing out a real Zabbix server. Every other username still requires a server address.
+
 ### Connecting to a real Zabbix server in the browser
 
 Zabbix sends no CORS headers, so a browser cannot call `api_jsonrpc.php` on another origin. The

@@ -36,6 +36,36 @@ describe('SignInScreen', () => {
     expect(button.hasAttribute('disabled')).toBe(false);
   });
 
+  // Apple's reviewer is handed a username and a password and nothing else. If
+  // the button stayed disabled with the server box empty, the demo account
+  // would be unreachable from the form no matter what the store does.
+  it('enables Sign in for the demo account with no server at all', () => {
+    render(<SignInScreen />);
+    const button = screen.getByRole('button', { name: 'Sign in' });
+
+    fill('', 'demo', 'demo');
+    expect(button.hasAttribute('disabled')).toBe(false);
+
+    fill('', 'ada', 'demo');
+    expect(button.hasAttribute('disabled')).toBe(false);
+
+    // any other account still needs a server
+    fill('', 'oncall', 'secret');
+    expect(button.hasAttribute('disabled')).toBe(true);
+
+    // and the demo username with a real password is not the demo
+    fill('', 'ada', 'secret');
+    expect(button.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('no longer claims SAML accounts can sign in', () => {
+    render(<SignInScreen />);
+    const helper = screen.getByText(/Sign in with your Zabbix account/);
+    expect(helper.textContent).toContain('internal or LDAP');
+    expect(helper.textContent).toContain('API access');
+    expect(helper.textContent).toMatch(/only through SAML cannot be used/);
+  });
+
   it('calls signIn once on submit and not while the form is incomplete', () => {
     const signIn = vi.fn(async () => {});
     useStore.setState({ signIn });

@@ -248,4 +248,55 @@ describe('auth state machine', () => {
     // demo never overwrites the remembered real login
     expect(deps.kv.dump()[STORAGE_KEYS.login]).toBeUndefined();
   });
+
+  // Apple's Guideline 2.1(a) review hands the tester a username and a password
+  // and nothing else, so those two alone have to be enough to see the app.
+  for (const username of ['demo', 'ada', 'DEMO', '  Ada  ']) {
+    it(`opens the demo from the sign-in form with an empty server and "${username}"`, async () => {
+      const client = fakeClient();
+      const deps = testDeps(client);
+      store = createAppStore(deps);
+      await store.getState().boot();
+      store.getState().setLoginField('username', username);
+      store.getState().setLoginField('password', 'demo');
+      await store.getState().signIn();
+      const s = store.getState();
+      expect(s.auth).toBe('app');
+      expect(s.demo.enabled).toBe(true);
+      // routed through startDemo, so the demo boards are seeded too
+      expect(s.boards.map((b) => b.id)).toEqual(['kxyz', 'network']);
+      expect(deps.clientFactory).toHaveBeenLastCalledWith(
+        expect.objectContaining({ demo: { scenario: 'degraded' } }),
+      );
+      expect(deps.kv.dump()[STORAGE_KEYS.login]).toBeUndefined();
+    });
+  }
+
+  it('still demands a server for any other account', async () => {
+    const client = fakeClient();
+    const deps = testDeps(client);
+    store = createAppStore(deps);
+    await store.getState().boot();
+    store.getState().setLoginField('username', 'oncall');
+    store.getState().setLoginField('password', 'secret');
+    await store.getState().signIn();
+    const s = store.getState();
+    expect(s.auth).toBe('signin');
+    expect(s.authError).toBe(AUTH_ERROR.fields);
+    expect(s.demo.enabled).toBe(false);
+    expect(client.login).not.toHaveBeenCalled();
+  });
+
+  it('does not open the demo for the demo username with the wrong password', async () => {
+    const client = fakeClient();
+    const deps = testDeps(client);
+    store = createAppStore(deps);
+    await store.getState().boot();
+    store.getState().setLoginField('username', 'ada');
+    store.getState().setLoginField('password', 'not-the-demo-password');
+    await store.getState().signIn();
+    expect(store.getState().auth).toBe('signin');
+    expect(store.getState().authError).toBe(AUTH_ERROR.fields);
+    expect(store.getState().demo.enabled).toBe(false);
+  });
 });

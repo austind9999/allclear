@@ -363,7 +363,10 @@ Allclear is usually a staff-only app. You do **not** need a public store listing
 1. In App Store Connect → _Pricing and Availability_ → set _Availability_ to **Private - custom
    app** and enter your organisation's Apple Business Manager (ABM) _Organization ID_.
 2. Submit the build for App Review as usual (private apps are still reviewed; mention in the notes
-   that it requires a Zabbix server and provide the demo mode for the reviewer).
+   that it requires a Zabbix server and give the reviewer the demo account). Put **`demo` /
+   `demo`** in _Beta App Review Information_ with the _Sign-in required_ box ticked, and say that
+   the **server field is left empty**. Guideline 2.1(a) is rejected without working credentials -
+   a demo video or a "tap the sample data button" note is explicitly not accepted.
 3. In ABM → _Apps and Books_, buy the required number of licences (free) and assign them to a
    location.
 4. Distribute with your MDM (see Intune below) or let users install from the organisation's private
@@ -611,6 +614,15 @@ phone.
 - **Restrict who can register.** Set `ALLOWED_ZABBIX_SERVERS` so a stranger cannot use your relay
   with their own Zabbix server, and keep the relay itself behind TLS. The relay is safe to share
   between several Zabbix servers of the same organisation.
+- **The demo origin is the one exception.** A registration for `https://zabbix.demo.example` skips
+  both the allowlist and session verification, because that host is reserved by RFC 2606 and does
+  not resolve - there is nothing to verify against. It exists so App Review (and anyone trying the
+  app) can use **Send a test notification** for real. The exposure is bounded: such a device is
+  stored under the username `demo@zabbix.demo.example`, which cannot collide with a real Zabbix
+  user, and `/notify` still requires `ALLCLEAR_WEBHOOK_SECRET`. All an unauthenticated caller gains
+  is the ability to send test pushes to a device token it already holds, which both endpoints rate
+  limit. If you would rather not offer it at all, drop `POST /devices` for that origin at your
+  reverse proxy.
 - **What the relay stores:** device tokens (it needs them to send), the Zabbix server and username
   they belong to, and a **hash** of the session id used to verify the registration. It never sees a
   password and never stores problem contents beyond the in-memory dedupe window.

@@ -17,7 +17,13 @@ import type { Senders } from './senders/types.js';
 import { parseSeverity, parseStatus } from './severity.js';
 import type { DeviceStore, Platform } from './store.js';
 import { hashToken } from './store.js';
-import { ZabbixUnreachableError, isAllowedServer, normaliseZabbixServer } from './zabbix.js';
+import {
+  DEMO_USER,
+  ZabbixUnreachableError,
+  isAllowedServer,
+  isDemoZabbixServer,
+  normaliseZabbixServer,
+} from './zabbix.js';
 import type { SessionVerifier } from './zabbix.js';
 import { parseDevicePrefs } from './notifyFilter.js';
 
@@ -284,7 +290,21 @@ export function buildApp(options: AppOptions): FastifyInstance {
             'zabbixServer must be an absolute http(s) URL such as https://zabbix.example.com',
         });
       }
-      if (!isAllowedServer(server, config.allowedZabbixServers)) {
+      // The app's demo mode reports a placeholder server that does not exist, so
+      // its session cannot be verified and the allowlist cannot sensibly cover
+      // it. Register it as DEMO_USER instead.
+      //
+      // What this does and does not open up: registration stops being
+      // authenticated for this one origin, so anyone who can reach the relay
+      // can register a token as the demo user. That buys them only the test
+      // pushes they already ask for with their own token (POST
+      // /devices/:token/test proves possession), and both endpoints are rate
+      // limited. It does NOT expose real alerts: /notify needs the shared
+      // secret, and DEMO_USER's username cannot collide with a real Zabbix
+      // user, which is what a serverless /notify would match on.
+      const demo = isDemoZabbixServer(server);
+
+      if (!demo && !isAllowedServer(server, config.allowedZabbixServers)) {
         return reply.code(403).send({
           error: 'server_not_allowed',
           message: 'This relay does not serve that Zabbix server.',
@@ -292,20 +312,24 @@ export function buildApp(options: AppOptions): FastifyInstance {
       }
 
       let user;
-      try {
-        user = await verifier.verify(server, sessionid);
-      } catch (err) {
-        if (err instanceof ZabbixUnreachableError) {
-          request.log.warn({ server, err: err.message }, 'devices: Zabbix unreachable');
-          return reply.code(502).send({ error: 'zabbix_unreachable', message: err.message });
+      if (demo) {
+        user = DEMO_USER;
+      } else {
+        try {
+          user = await verifier.verify(server, sessionid);
+        } catch (err) {
+          if (err instanceof ZabbixUnreachableError) {
+            request.log.warn({ server, err: err.message }, 'devices: Zabbix unreachable');
+            return reply.code(502).send({ error: 'zabbix_unreachable', message: err.message });
+          }
+          throw err;
         }
-        throw err;
-      }
-      if (!user) {
-        return reply.code(403).send({
-          error: 'invalid_session',
-          message: 'Zabbix did not accept this session. Sign in again and retry.',
-        });
+        if (!user) {
+          return reply.code(403).send({
+            error: 'invalid_session',
+            message: 'Zabbix did not accept this session. Sign in again and retry.',
+          });
+        }
       }
 
       const record = await store.upsert({
@@ -324,6 +348,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
           tokenHash: hashToken(deviceToken),
           registeredAt: record.registeredAt,
           prefs: record.prefs ? 'set' : 'none',
+          demo,
         },
         'devices: registered',
       );
