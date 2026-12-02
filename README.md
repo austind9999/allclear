@@ -40,14 +40,24 @@ Captured from demo mode on an iPhone simulator, so everything shown is invented 
 [`docs/screenshots/`](docs/screenshots/README.md) for the capture recipe and the
 no-organisation-data rule.
 
-|                                                      |                                            |                                                 |
-| :--------------------------------------------------: | :----------------------------------------: | :---------------------------------------------: |
-|        ![Status](docs/screenshots/status.png)        | ![Problems](docs/screenshots/problems.png) |      ![Hosts](docs/screenshots/hosts.png)       |
-| **Status** - headline, severity counts, On air tiles | **Problems** - Active, grouped by severity | **Hosts** - boards as sections, grouped by kind |
-
-![Settings](docs/screenshots/settings.png)
-
-**Settings** - per-severity push switches and what each one actually does.
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/screenshots/status.png" alt="Status" width="300"></td>
+    <td align="center" width="50%"><img src="docs/screenshots/problems.png" alt="Problems" width="300"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Status</b><br>headline, severity counts, On air tiles</td>
+    <td align="center"><b>Problems</b><br>Active, grouped by severity, with quick-ack</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/hosts.png" alt="Hosts" width="300"></td>
+    <td align="center"><img src="docs/screenshots/settings.png" alt="Settings" width="300"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Hosts</b><br>boards as sections, grouped by device kind</td>
+    <td align="center"><b>Settings</b><br>per-severity push switches</td>
+  </tr>
+</table>
 
 Two more are still to come: `host-detail.png` (stat cards and the 24 h sparkline) and
 `problem-detail.png` (action grid, fact cards and the history rail).
