@@ -7,7 +7,7 @@ hundred pixels of the screen, then lets on-call staff work problems (acknowledge
 change severity, close), browse hosts and put hosts into maintenance - from the phone in their
 pocket.
 
-[![CI](https://github.com/allclear-app/allclear/actions/workflows/ci.yml/badge.svg)](https://github.com/allclear-app/allclear/actions/workflows/ci.yml)
+[![CI](https://github.com/austind9999/allclear/actions/workflows/ci.yml/badge.svg)](https://github.com/austind9999/allclear/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-9184d9.svg)](LICENSE)
 [![Zabbix 6.0+](https://img.shields.io/badge/Zabbix-6.0%20LTS%20and%20newer-232532.svg)](docs/ZABBIX.md)
 
