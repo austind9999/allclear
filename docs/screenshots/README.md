@@ -34,14 +34,14 @@ with real iOS status-bar chrome and gives App Store sizes for free:
    xcrun simctl io booted screenshot docs/screenshots/status.png
    ```
 
-4. Shrink to 500 px wide so the repository stays small. The README displays them at 200 px, so
-   500 is already generous on a 2x display and keeps each file near 200 KB:
+4. Shrink to 600 px wide so the repository stays small. The README shows them in a 2x2 grid at
+   300 px, so 600 keeps them crisp on a 2x display at roughly 250 KB each:
 
    ```sh
-   sips --resampleWidth 500 docs/screenshots/status.png
+   sips --resampleWidth 600 docs/screenshots/status.png
    ```
 
-   The README embeds them with `<img width="200">` inside a table rather than as bare
+   The README embeds them with `<img width="300">` inside a 2x2 table rather than as bare
    `![...]`, because GitHub stretches a standalone image to the full content column - which on a
    wide screen makes one phone screenshot taller than the viewport.
 

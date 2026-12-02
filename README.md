@@ -42,15 +42,19 @@ no-organisation-data rule.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/status.png" alt="Status" width="200"></td>
-    <td align="center"><img src="docs/screenshots/problems.png" alt="Problems" width="200"></td>
-    <td align="center"><img src="docs/screenshots/hosts.png" alt="Hosts" width="200"></td>
-    <td align="center"><img src="docs/screenshots/settings.png" alt="Settings" width="200"></td>
+    <td align="center" width="50%"><img src="docs/screenshots/status.png" alt="Status" width="300"></td>
+    <td align="center" width="50%"><img src="docs/screenshots/problems.png" alt="Problems" width="300"></td>
   </tr>
   <tr>
     <td align="center"><b>Status</b><br>headline, severity counts, On air tiles</td>
-    <td align="center"><b>Problems</b><br>Active, grouped by severity</td>
-    <td align="center"><b>Hosts</b><br>boards as sections, grouped by kind</td>
+    <td align="center"><b>Problems</b><br>Active, grouped by severity, with quick-ack</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/hosts.png" alt="Hosts" width="300"></td>
+    <td align="center"><img src="docs/screenshots/settings.png" alt="Settings" width="300"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Hosts</b><br>boards as sections, grouped by device kind</td>
     <td align="center"><b>Settings</b><br>per-severity push switches</td>
   </tr>
 </table>
