@@ -72,6 +72,12 @@ Deployments that would rather have a guaranteed page than depend on the app bein
   ring; they cannot register or list devices.
 - **Registration restrictions.** `ALLOWED_ZABBIX_SERVERS` limits which Zabbix servers devices may
   register against, so a stranger cannot point the relay at their own Zabbix and use your APNs key.
+  **One origin is exempt:** `https://zabbix.demo.example`, the placeholder the app's demo mode
+  reports. That host is reserved by RFC 2606 and never resolves, so its session cannot be verified
+  and the allowlist cannot sensibly cover it; it registers as `demo@zabbix.demo.example`. It exists
+  so anyone trying the app - App Review included - can use **Send a test notification** for real.
+  All it grants is a rate-limited test push to a token the caller already holds; `/notify` still
+  needs the secret.
   Zabbix servers must be `https` unless `ALLOW_HTTP_ZABBIX=true` (lab only - the session id
   travels in the request).
 - **Registration rate.** `POST /devices` is capped at 10 requests per minute per source address,
@@ -89,24 +95,31 @@ Deployments that would rather have a guaranteed page than depend on the app bein
 
 ## 3. Endpoints
 
-| Method and path             | Caller  | Auth                       | Success                                               |
-| --------------------------- | ------- | -------------------------- | ----------------------------------------------------- |
-| `GET /healthz`              | anyone  | none                       | `200 {"ok":true,"apns":true,"fcm":false,"build":{…}}` |
-| `POST /devices`             | the app | a valid Zabbix session id  | `200 {"registered":true}`                             |
-| `DELETE /devices/:token`    | the app | the token itself           | `204`                                                 |
-| `POST /devices/:token/test` | the app | the token itself           | `200 {"sent":1,"suppressed":false}`                   |
-| `POST /notify`              | Zabbix  | header `x-allclear-secret` | `200 {"sent":1,"failed":0}`                           |
+| Method and path             | Caller  | Auth                       | Success                                                                   |
+| --------------------------- | ------- | -------------------------- | ------------------------------------------------------------------------- |
+| `GET /healthz`              | anyone  | none                       | `200 {"ok":true,"apns":true,"fcm":false,"zabbixServers":{…},"build":{…}}` |
+| `POST /devices`             | the app | a valid Zabbix session id  | `200 {"registered":true}`                                                 |
+| `DELETE /devices/:token`    | the app | the token itself           | `204`                                                                     |
+| `POST /devices/:token/test` | the app | the token itself           | `200 {"sent":1,"suppressed":false}`                                       |
+| `POST /notify`              | Zabbix  | header `x-allclear-secret` | `200 {"sent":1,"failed":0}`                                               |
 
 ### `GET /healthz`
 
 ```sh
 curl -s https://push.example.com/healthz
 # {"ok":true,"apns":true,"fcm":true,
-#  "build":{"version":"0.1.0","sha":"682a920","startedAt":"2026-11-30T21:18:15.866Z"}}
+#  "zabbixServers":{"restricted":true,"count":1},
+#  "build":{"version":"0.1.0","sha":"45e91fe","startedAt":"2026-12-02T20:45:45.325Z"}}
 ```
 
 `apns` / `fcm` say whether that platform's sender initialised (key file readable, service account
 valid). A relay with both `false` starts fine but can only log.
+
+`zabbixServers` reports whether `ALLOWED_ZABBIX_SERVERS` is configured and how many origins it
+holds - **never which**, since this endpoint is unauthenticated and the list is the operator's
+business. `restricted: false` is the state worth noticing: any Zabbix server may register devices.
+It is reported because there was otherwise no way to tell a locked-down relay from an open one
+without probing it from outside.
 
 `build` is there so **"is the deployed relay running the current code?" is one request rather than
 a trawl through boot logs**:
@@ -186,6 +199,12 @@ removes the device and answers `{"sent":0,"suppressed":false,"removed":true}`.
 
 This is what the Zabbix media type sends. To exercise it by hand:
 
+> **Scope.** `server` decides which devices a notification can reach. Omitting it is supported -
+> `zabbix/README.md` tells single-server deployments they may leave `{$ZABBIX.URL}` unset - but the
+> relay then falls back to `ALLOWED_ZABBIX_SERVERS`. If neither is set it matches the recipient on
+> every registered origin, which is only ever right for a relay serving one Zabbix server: the same
+> username on two servers is two different people. Setting either one closes that.
+
 ```sh
 curl -s -X POST https://push.example.com/notify \
   -H 'content-type: application/json' \
@@ -203,17 +222,17 @@ curl -s -X POST https://push.example.com/notify \
 # {"sent":1,"failed":0}
 ```
 
-| Field       | Required | Rules                                                                                                                                                                                     |
-| ----------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `eventid`   | yes      | 1-64 characters (`{EVENT.ID}`); also the APNs thread/collapse id and the notification id the app reuses (the FCM tag with visible alerts), so problem, update and resolved stack together |
-| `severity`  | yes      | `0`-`5` (`{EVENT.NSEVERITY}`) or a name: Not classified, Information, Warning, Average, High, Disaster                                                                                    |
-| `status`    | yes      | `1` / `PROBLEM`, `0` / `RESOLVED` / `OK` / `RECOVERY`, or `UPDATE`                                                                                                                        |
-| `recipient` | yes      | Zabbix username, compared exactly with what Zabbix returned at registration (`{ALERT.SENDTO}`)                                                                                            |
-| `hostname`  | no       | up to 512 characters; used as the title when `subject` is empty                                                                                                                           |
-| `subject`   | no       | up to 1024 characters - the notification title (`{ALERT.SUBJECT}`); travels in the push `data` so the app can compose the notification                                                    |
-| `message`   | no       | up to 4096 characters - the notification body (`{ALERT.MESSAGE}`); likewise                                                                                                               |
-| `server`    | no       | Zabbix URL (`{$ZABBIX.URL}`); when present only devices registered for that **origin** match, so one relay can serve several servers                                                      |
-| `boardHint` | no       | up to 256 characters; passed through to the app for deep-linking                                                                                                                          |
+| Field       | Required | Rules                                                                                                                                                                                                                                                                                                   |
+| ----------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `eventid`   | yes      | 1-64 characters (`{EVENT.ID}`); also the APNs thread/collapse id and the notification id the app reuses (the FCM tag with visible alerts), so problem, update and resolved stack together                                                                                                               |
+| `severity`  | yes      | `0`-`5` (`{EVENT.NSEVERITY}`) or a name: Not classified, Information, Warning, Average, High, Disaster                                                                                                                                                                                                  |
+| `status`    | yes      | `1` / `PROBLEM`, `0` / `RESOLVED` / `OK` / `RECOVERY`, or `UPDATE`                                                                                                                                                                                                                                      |
+| `recipient` | yes      | Zabbix username, compared exactly with what Zabbix returned at registration (`{ALERT.SENDTO}`)                                                                                                                                                                                                          |
+| `hostname`  | no       | up to 512 characters; used as the title when `subject` is empty                                                                                                                                                                                                                                         |
+| `subject`   | no       | up to 1024 characters - the notification title (`{ALERT.SUBJECT}`); travels in the push `data` so the app can compose the notification                                                                                                                                                                  |
+| `message`   | no       | up to 4096 characters - the notification body (`{ALERT.MESSAGE}`); likewise                                                                                                                                                                                                                             |
+| `server`    | no       | Zabbix URL (`{$ZABBIX.URL}`); when present only devices registered for that **origin** match, so one relay can serve several servers. When absent the relay scopes to `ALLOWED_ZABBIX_SERVERS`; with no allowlist either, it matches the recipient on **every** registered origin and warns - see below |
+| `boardHint` | no       | up to 256 characters; passed through to the app for deep-linking                                                                                                                                                                                                                                        |
 
 Responses: `200 {"sent":n,"failed":m}` (`sent: 0` is still success - the recipient has no
 registered phone, or the same event was already delivered inside 60 seconds); `400

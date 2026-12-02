@@ -7,9 +7,14 @@ hundred pixels of the screen, then lets on-call staff work problems (acknowledge
 change severity, close), browse hosts and put hosts into maintenance - from the phone in their
 pocket.
 
+[![Download on the App Store](https://img.shields.io/badge/App%20Store-Allclear%20Monitoring-0d96f6.svg?logo=apple)](https://apps.apple.com/app/allclear-monitoring/id6809243952)
 [![CI](https://github.com/austind9999/allclear/actions/workflows/ci.yml/badge.svg)](https://github.com/austind9999/allclear/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-9184d9.svg)](LICENSE)
 [![Zabbix 6.0+](https://img.shields.io/badge/Zabbix-6.0%20LTS%20and%20newer-232532.svg)](docs/ZABBIX.md)
+
+**On the App Store:** [Allclear Monitoring](https://apps.apple.com/app/allclear-monitoring/id6809243952)
+for iPhone. You need a Zabbix server to use it for real - or open it with no server at all and the
+demo account below to see every screen against invented data.
 
 ## What it is
 
@@ -31,21 +36,25 @@ pocket.
 
 ## Screenshots
 
-Not committed yet - they land in [`docs/screenshots/`](docs/screenshots/README.md) before the first
-tagged release, captured from demo mode at 390 x 844 (DPR 3). Six shots are planned:
+Captured from demo mode on an iPhone simulator, so everything shown is invented - see
+[`docs/screenshots/`](docs/screenshots/README.md) for the capture recipe and the
+no-organisation-data rule.
 
-| File                 | Screen                                                                | Demo scenario |
-| -------------------- | --------------------------------------------------------------------- | ------------- |
-| `status.png`         | Status - headline, severity counts, On air tiles, Infrastructure list | degraded      |
-| `problems.png`       | Problems - Active, grouped by severity, with quick-ack                | major         |
-| `hosts.png`          | Hosts - boards as sections, hosts grouped by device kind              | degraded      |
-| `host-detail.png`    | Host detail - stat cards, latest data and the 24 h sparkline          | degraded      |
-| `problem-detail.png` | Problem detail - action grid, fact cards and the history rail         | major         |
-| `settings.png`       | Settings - Boards and Push notifications                              | all clear     |
+|                                                      |                                            |                                                 |
+| :--------------------------------------------------: | :----------------------------------------: | :---------------------------------------------: |
+|        ![Status](docs/screenshots/status.png)        | ![Problems](docs/screenshots/problems.png) |      ![Hosts](docs/screenshots/hosts.png)       |
+| **Status** - headline, severity counts, On air tiles | **Problems** - Active, grouped by severity | **Hosts** - boards as sections, grouped by kind |
 
-Until then the fastest look at the app is the real thing: `pnpm dev`, then **Try it with sample
-data**. The capture recipe and the no-organisation-data rule for screenshots are in
-[`docs/screenshots/README.md`](docs/screenshots/README.md).
+![Settings](docs/screenshots/settings.png)
+
+**Settings** - per-severity push switches and what each one actually does.
+
+Two more are still to come: `host-detail.png` (stat cards and the 24 h sparkline) and
+`problem-detail.png` (action grid, fact cards and the history rail).
+
+The fastest look at the app is still the real thing: install it from the
+[App Store](https://apps.apple.com/app/allclear-monitoring/id6809243952) and sign in with the demo
+account, or run `pnpm dev` and tap **Try it with sample data**.
 
 ## Features by screen
 
@@ -212,9 +221,14 @@ pnpm --filter @allclear/mobile exec cap open ios  # or: android
 ```
 
 Change the bundle id (`com.austind9999.allclear` in `apps/mobile/capacitor.config.ts`) to your own
-before you add the native projects. Signing, capabilities (push and time-sensitive),
-Firebase for Android, and internal distribution through TestFlight, Apple Business Manager and
-Microsoft Intune are covered step by step in [`docs/DEPLOY.md`](docs/DEPLOY.md).
+before you add the native projects. Signing, capabilities (push and time-sensitive), Firebase for
+Android, and distribution - the public App Store, TestFlight, Apple Business Manager and Microsoft
+Intune - are covered step by step in [`docs/DEPLOY.md`](docs/DEPLOY.md).
+
+**A fork needs its own bundle id for a reason beyond uniqueness.** APNs addresses a push to the
+bundle id it was signed for, so the relay that serves this App Store build can only be the one
+holding _its_ APNs key. Running your own relay means shipping your own app - which is exactly what
+the licence invites, and the only route that does not depend on someone else's infrastructure.
 
 ## Push notifications
 
