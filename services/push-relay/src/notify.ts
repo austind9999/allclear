@@ -16,8 +16,13 @@ import { criticalSoundFile } from './sounds.js';
 export interface NotifyRequest extends PushNotification {
   /** Zabbix username - the action's {ALERT.SENDTO}. */
   recipient: string;
-  /** Normalised Zabbix frontend URL; when null, devices match by recipient alone. */
-  server: string | null;
+  /**
+   * Which Zabbix origins this notification may reach: one normalised frontend
+   * URL, a list of them (the configured allowlist, when the caller named no
+   * server), or null to match the recipient on every origin. Null is only safe
+   * on a relay serving one Zabbix server - see Store.findByRecipient.
+   */
+  server: string | readonly string[] | null;
 }
 
 export interface NotifyResult {

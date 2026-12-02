@@ -241,10 +241,20 @@ export function buildApp(options: AppOptions): FastifyInstance {
     done();
   });
 
+  // The COUNT of allowed origins, never the origins themselves: this endpoint is
+  // unauthenticated, and which Zabbix servers an organisation runs is its business.
+  // `restricted: false` is the state worth seeing - it means any Zabbix server may
+  // register devices here, which is otherwise invisible without probing from outside.
+  const zabbixServers = {
+    restricted: config.allowedZabbixServers !== null,
+    count: config.allowedZabbixServers?.length ?? 0,
+  };
+
   app.get('/healthz', async () => ({
     ok: true,
     apns: senders.ios !== undefined,
     fcm: senders.android !== undefined,
+    zabbixServers,
     build,
   }));
 
@@ -487,15 +497,33 @@ export function buildApp(options: AppOptions): FastifyInstance {
         });
       }
 
-      let server: string | null = null;
+      // Which origins this notification may reach.
+      //
+      // The webhook sends `server` from {$ZABBIX.URL}, but zabbix/README.md
+      // tells single-server deployments they may leave that macro unset - so an
+      // absent `server` is a supported shape and cannot simply be rejected.
+      // What it must NOT mean is "every device the relay knows": that is the
+      // one path able to deliver a push to a device it was not meant for. When
+      // an allowlist exists we scope to it instead, which costs the caller
+      // nothing and makes the wildcard unreachable.
+      let scope: string | readonly string[] | null = null;
       if (body.server !== undefined && body.server.trim() !== '') {
-        server = normaliseZabbixServer(body.server, { allowHttp: true });
-        if (!server) {
+        const named = normaliseZabbixServer(body.server, { allowHttp: true });
+        if (!named) {
           return reply.code(400).send({
             error: 'invalid_server',
             message: 'server must be an absolute http(s) URL when provided.',
           });
         }
+        scope = named;
+      } else if (config.allowedZabbixServers) {
+        scope = config.allowedZabbixServers;
+      } else {
+        request.log.warn(
+          'notify: no `server` in the request and ALLOWED_ZABBIX_SERVERS is unset, so this ' +
+            'matches the recipient on every registered origin. Set {$ZABBIX.URL} in Zabbix, ' +
+            'or ALLOWED_ZABBIX_SERVERS on the relay, to scope it.',
+        );
       }
 
       const hostname = body.hostname ?? '';
@@ -510,7 +538,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
         title,
         body: message,
         recipient: body.recipient,
-        server,
+        server: scope,
         ...(body.boardHint ? { boardHint: body.boardHint } : {}),
         // Decided here, from config, and never from anything the caller asserts
         // directly: the webhook sends group names, the relay owns the list that

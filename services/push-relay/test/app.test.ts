@@ -86,6 +86,75 @@ describe('GET /healthz', () => {
   });
 });
 
+describe('/notify scoping', () => {
+  // The wildcard is the only path able to deliver a push to a device it was not
+  // meant for: same username, different Zabbix server, two different people.
+  it('scopes to the allowlist when the webhook sends no server', async () => {
+    const t = open({ allowedZabbixServers: [SERVER_A] });
+    await register(t, { deviceToken: APNS_TOKEN, platform: 'ios', zabbixServer: SERVER_A });
+    await register(t, {
+      deviceToken: APNS_TOKEN_2,
+      platform: 'ios',
+      zabbixServer: SERVER_B,
+      sessionid: 'ada-session',
+    });
+
+    const res = await notify(t, { recipient: ADA.username });
+    expect(res.statusCode).toBe(200);
+    // only the device on the allowed origin, not the same username elsewhere
+    expect(res.json().sent).toBe(1);
+    expect(t.ios.calls.map((c) => c.deviceToken)).toEqual([APNS_TOKEN]);
+  });
+
+  it('still honours an explicit server over the allowlist', async () => {
+    // the allowlist holds ORIGINS; SERVER_B carries a path, so name its origin
+    const t = open({ allowedZabbixServers: [SERVER_A, new URL(SERVER_B).origin] });
+    await register(t, { deviceToken: APNS_TOKEN, platform: 'ios', zabbixServer: SERVER_A });
+    await register(t, {
+      deviceToken: APNS_TOKEN_2,
+      platform: 'ios',
+      zabbixServer: SERVER_B,
+      sessionid: 'ada-session',
+    });
+
+    const res = await notify(t, { recipient: ADA.username, server: SERVER_B });
+    expect(res.statusCode).toBe(200);
+    expect(t.ios.calls.map((c) => c.deviceToken)).toEqual([APNS_TOKEN_2]);
+  });
+
+  it('keeps matching every origin when no allowlist is configured', async () => {
+    // The documented single-server shape: {$ZABBIX.URL} unset AND no allowlist.
+    // Supported, warned about, and unchanged - this is what must not break.
+    const t = open();
+    await register(t, { deviceToken: APNS_TOKEN, platform: 'ios', zabbixServer: SERVER_A });
+    await register(t, {
+      deviceToken: APNS_TOKEN_2,
+      platform: 'ios',
+      zabbixServer: SERVER_B,
+      sessionid: 'ada-session',
+    });
+
+    const res = await notify(t, { recipient: ADA.username });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().sent).toBe(2);
+  });
+});
+
+describe('GET /healthz', () => {
+  it('reports an unrestricted relay', async () => {
+    const t = open();
+    const body = (await t.app.inject({ method: 'GET', url: '/healthz' })).json();
+    expect(body.zabbixServers).toEqual({ restricted: false, count: 0 });
+  });
+
+  it('reports how many origins are allowed, never which', async () => {
+    const t = open({ allowedZabbixServers: [SERVER_A, SERVER_B] });
+    const body = (await t.app.inject({ method: 'GET', url: '/healthz' })).json();
+    expect(body.zabbixServers).toEqual({ restricted: true, count: 2 });
+    expect(JSON.stringify(body)).not.toContain(SERVER_A);
+  });
+});
+
 describe('POST /devices', () => {
   it('registers a device after Zabbix confirms the session', async () => {
     const t = open();
