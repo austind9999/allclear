@@ -38,8 +38,12 @@ _Administration → General → Macros_ (6.x) or _Administration → Macros_ (7.
 | `{$ZABBIX.URL}`         | `https://zabbix.example.com`          | The URL users type on the app's sign-in screen. Only the origin (scheme, host, port) is compared, so `https://zabbix.example.com/zabbix` matches as well. Zabbix's own media types (Slack, Teams, ...) use the same macro, so it may already exist. |
 
 `{$ZABBIX.URL}` is what lets one relay serve several Zabbix servers: the same username on two
-servers is two different people to the relay. Leave it out only if you run a single server and
-never will run two.
+servers is two different people to the relay.
+
+Leaving it out is supported, but understand what the relay then does. With no `server` in the
+request it scopes delivery to the relay's `ALLOWED_ZABBIX_SERVERS`; if that is unset too, it
+matches the recipient on **every** registered origin and logs a warning. That is harmless with one
+server and wrong with two. Set this macro, or set the relay's allowlist - ideally both.
 
 ## 3. Import the media type
 

@@ -346,9 +346,19 @@ works, so Node is used only to sign the JWT, which needs no network.
 
 ## 3. Internal distribution
 
-Allclear is usually a staff-only app. You do **not** need a public store listing.
+Allclear is usually a staff-only app, and you do **not** need a public store listing to run it at
+one organisation. All four routes below work; pick by who has to install it.
 
 ### 3.1 iOS
+
+**Public App Store.** This is how the reference build ships -
+[Allclear Monitoring](https://apps.apple.com/app/allclear-monitoring/id6809243952). Staff install
+it by searching the store: no invitations, no device limits, and no 90-day expiry to re-run. The
+trade-offs against TestFlight are that every update waits on review, and the listing needs the
+full metadata set (copyright, keywords, support URL, screenshots at each required size, and a demo
+account under Guideline 2.1(a) if the app cannot be used without a server - see 3.4).
+
+Running both is normal: the store for stable installs, TestFlight for same-day builds.
 
 **TestFlight (fastest, up to 90 days per build).**
 
@@ -418,6 +428,41 @@ For both platforms, mark the app as **not** subject to app-protection policies t
 
 ---
 
+### 3.4 App Review and the demo account
+
+Any route through Apple - public App Store, TestFlight external testers, custom app, unlisted - is
+reviewed, and Allclear fails that review by default: it needs a Zabbix server, and a reviewer has
+none. The 1.0.26 beta was rejected under **Guideline 2.1(a)** for exactly this.
+
+Apple will **not** accept a demo video, nor a note saying "tap the sample data button". It wants
+credentials it can type into the sign-in form. So the app accepts the demo account with the server
+box left **empty**:
+
+|          |                   |
+| -------- | ----------------- |
+| Server   | _leave blank_     |
+| Username | `demo` (or `ada`) |
+| Password | `demo`            |
+
+Every other username still requires a server address, so a real user who forgets one is not quietly
+dropped into invented data.
+
+Set it in App Store Connect under _TestFlight → Test Information → Beta App Review Information_,
+with **Sign-in required** ticked. `scripts/testflight-review-details.sh` does it from the command
+line and leaves your review contact fields alone:
+
+```sh
+ASC_APP_ID=... ASC_KEY_ID=... ASC_ISSUER_ID=... \
+  scripts/testflight-review-details.sh demo demo notes.txt
+```
+
+Put the sign-in steps in the notes file, and say explicitly that the server field stays empty - a
+reviewer who types a URL into it will not reach demo mode.
+
+**Push notifications in demo mode** work too, so the reviewer can exercise _Send a test
+notification_ rather than take it on trust: the relay registers the demo origin without verifying
+it, because that host does not resolve. See `services/push-relay/README.md`.
+
 ## 4. The push relay
 
 Zabbix cannot reach APNs or FCM. The relay in `services/push-relay` receives the Allclear webhook
@@ -429,7 +474,7 @@ Routes:
 
 | Route                    | Purpose                                                                                                                                                                                                                |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /healthz`           | `{ ok, apns, fcm }` - liveness and which platforms are enabled                                                                                                                                                         |
+| `GET /healthz`           | `{ ok, apns, fcm, zabbixServers, build }` - liveness, which platforms are enabled, whether an allowlist is configured (count only, never the origins), and the running version/commit                                  |
 | `POST /devices`          | app → relay: `{ deviceToken, platform, zabbixServer, sessionid }` → `200 { registered: true }`, `403` when the server is not allowed or the session does not verify, `429` above 10 registrations/min from one address |
 | `DELETE /devices/:token` | app → relay on sign-out → `204`                                                                                                                                                                                        |
 | `POST /notify`           | Zabbix → relay: webhook body plus header `x-allclear-secret` → `200 { sent, failed }`; `401` bad secret; `429` above 60 requests/min per secret, or above 20 unauthenticated attempts/min from one address             |

@@ -168,6 +168,10 @@ The webhook posts JSON to `{$ALLCLEAR.RELAY_URL}/notify` with `eventid`, `hostna
 so one relay can serve several servers) and `boardHint`. The header `x-allclear-secret` carries the
 secret.
 
+`server` is optional but worth sending: without it the relay scopes delivery to its
+`ALLOWED_ZABBIX_SERVERS`, and with neither set it matches the recipient on every registered origin.
+See `zabbix/README.md`.
+
 ### 2. Give each user a media
 
 Users → the user → _Media_ → _Add_: type **Allclear push**, _Send to_ = the user's Zabbix
