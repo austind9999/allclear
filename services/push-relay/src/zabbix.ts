@@ -67,6 +67,43 @@ export function isAllowedServer(server: string, allowedOrigins: readonly string[
   return allowedOrigins.includes(new URL(server).origin);
 }
 
+/**
+ * The placeholder origin the app's demo mode reports. `.example` is reserved by
+ * RFC 2606 and never resolves, so this host cannot be contacted and no Zabbix
+ * webhook can ever point at it - a demo device therefore receives nothing but
+ * the test pushes it asks for itself.
+ *
+ * Kept in step with DEMO_SERVER in apps/mobile/src/data/client.ts.
+ */
+export const DEMO_ZABBIX_ORIGIN = 'https://zabbix.demo.example';
+
+/**
+ * The user a demo registration is stored as.
+ *
+ * Deliberately NOT the demo persona's bare username ("ada"): `/notify` called
+ * without a `server` matches on username alone across every origin
+ * (store.findByRecipient), so a bare name could cross-talk with a real Zabbix
+ * user who happens to share it - in either direction. This form cannot collide
+ * with a real username in practice.
+ */
+export const DEMO_USER: VerifiedUser = {
+  username: 'demo@zabbix.demo.example',
+  userid: 'demo',
+};
+
+/**
+ * True for the demo origin, whose sessions CANNOT be verified: the host does
+ * not exist, so `verify()` would always raise ZabbixUnreachableError. Callers
+ * skip both the allowlist and verification for it.
+ */
+export function isDemoZabbixServer(server: string): boolean {
+  try {
+    return new URL(server).origin === DEMO_ZABBIX_ORIGIN;
+  } catch {
+    return false;
+  }
+}
+
 interface RpcError {
   code: number;
   message: string;

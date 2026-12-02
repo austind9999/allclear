@@ -7,7 +7,7 @@ hundred pixels of the screen, then lets on-call staff work problems (acknowledge
 change severity, close), browse hosts and put hosts into maintenance - from the phone in their
 pocket.
 
-[![CI](https://github.com/allclear-app/allclear/actions/workflows/ci.yml/badge.svg)](https://github.com/allclear-app/allclear/actions/workflows/ci.yml)
+[![CI](https://github.com/austind9999/allclear/actions/workflows/ci.yml/badge.svg)](https://github.com/austind9999/allclear/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-9184d9.svg)](LICENSE)
 [![Zabbix 6.0+](https://img.shields.io/badge/Zabbix-6.0%20LTS%20and%20newer-232532.svg)](docs/ZABBIX.md)
 
@@ -176,6 +176,11 @@ Capacitor 8.
 Open <http://localhost:5173> and tap **Try it with sample data**. Demo mode runs entirely in the
 browser against the invented fixtures, emulates the Zabbix API for every write, and ships three
 scenarios (all clear, degraded, major), so you can click through every screen without a server.
+
+The same demo opens from the sign-in form: **leave the server box empty** and sign in as `demo`
+(or `ada`) with the password `demo`. That exists so the app can be reviewed - by Apple among others
+
+- without handing out a real Zabbix server. Every other username still requires a server address.
 
 ### Connecting to a real Zabbix server in the browser
 

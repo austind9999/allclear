@@ -188,12 +188,24 @@ export class DeviceStore {
    * registration, which is what an administrator types into the user's media
    * "Send to" field.
    */
-  findByRecipient(username: string, server?: string | null): DeviceRecord[] {
-    const wantServer = server ? new URL(server).origin : null;
+  /**
+   * Devices belonging to `username`, narrowed to `scope`.
+   *
+   * `scope` is one origin, a list of them, or null. **Null matches the username
+   * on every origin**, which is only ever right for a relay serving a single
+   * Zabbix server: with more than one, the same username on two servers is two
+   * different people, and a null scope would page both. Callers that cannot
+   * name an origin should pass the configured allowlist rather than null.
+   */
+  findByRecipient(username: string, scope?: string | readonly string[] | null): DeviceRecord[] {
+    const wanted =
+      scope == null
+        ? null
+        : new Set((typeof scope === 'string' ? [scope] : scope).map((s) => new URL(s).origin));
     return this.all().filter((d) => {
       if (d.username !== username) return false;
-      if (wantServer === null) return true;
-      return new URL(d.zabbixServer).origin === wantServer;
+      if (wanted === null) return true;
+      return wanted.has(new URL(d.zabbixServer).origin);
     });
   }
 

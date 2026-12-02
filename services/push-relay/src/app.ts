@@ -5,6 +5,7 @@
  * a fake verifier and fake senders, then drive it with `app.inject()`.
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { createRequire } from 'node:module';
 import Fastify from 'fastify';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { RelayConfig } from './config.js';
@@ -16,9 +17,51 @@ import type { Senders } from './senders/types.js';
 import { parseSeverity, parseStatus } from './severity.js';
 import type { DeviceStore, Platform } from './store.js';
 import { hashToken } from './store.js';
-import { ZabbixUnreachableError, isAllowedServer, normaliseZabbixServer } from './zabbix.js';
+import {
+  DEMO_USER,
+  ZabbixUnreachableError,
+  isAllowedServer,
+  isDemoZabbixServer,
+  normaliseZabbixServer,
+} from './zabbix.js';
 import type { SessionVerifier } from './zabbix.js';
 import { parseDevicePrefs } from './notifyFilter.js';
+
+/**
+ * What `/healthz` reports about the running image, so "is the deployed relay
+ * current?" is one request instead of reading boot logs in CapRover.
+ *
+ * `sha` is the only reliable answer to that, and it cannot be discovered at
+ * runtime: the Docker build context is this folder, which has no `.git`. It
+ * has to be passed in at build time (`--build-arg GIT_SHA=...`, which the
+ * Dockerfile turns into ALLCLEAR_BUILD_SHA) or set as an environment variable
+ * on the deployment. When nobody does either it is `null` rather than a guess.
+ *
+ * `startedAt` needs no cooperation and still answers the usual question -
+ * whether a deploy actually restarted the process.
+ */
+export interface BuildInfo {
+  /** From package.json. `'unknown'` if it could not be read. */
+  version: string;
+  /** Short commit of the image, or null when it was not supplied. */
+  sha: string | null;
+  /** ISO 8601, captured when the app was built. */
+  startedAt: string;
+}
+
+/**
+ * Resolves to this package's own package.json from `src/` under tsx, from
+ * `dist/` in the image, and from the test runner - the file sits one level up
+ * in all three.
+ */
+function readVersion(): string {
+  try {
+    const pkg = createRequire(import.meta.url)('../package.json') as { version?: unknown };
+    return typeof pkg.version === 'string' ? pkg.version : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 
 export interface AppOptions {
   config: Pick<
@@ -39,6 +82,8 @@ export interface AppOptions {
   /** Override the limiter on POST /devices/:token/test (tests). Default: 5 per minute per key. */
   testLimiter?: TokenBucketLimiter;
   dedupe?: NotifierOptions['dedupe'];
+  /** Override what /healthz reports (tests). */
+  build?: BuildInfo;
 }
 
 /** Requests per minute per source address, before any credential is checked. */
@@ -167,6 +212,11 @@ export function buildApp(options: AppOptions): FastifyInstance {
   const registerLimiter =
     options.registerLimiter ?? new TokenBucketLimiter(REGISTRATIONS_PER_MINUTE, 60_000);
   const testLimiter = options.testLimiter ?? new TokenBucketLimiter(TEST_PUSHES_PER_MINUTE, 60_000);
+  const build: BuildInfo = options.build ?? {
+    version: readVersion(),
+    sha: process.env.ALLCLEAR_BUILD_SHA?.trim() || null,
+    startedAt: new Date().toISOString(),
+  };
   const app = Fastify({
     logger: options.logger ?? false,
     // Requests are logged by hand below with the route pattern, never the raw
@@ -191,10 +241,21 @@ export function buildApp(options: AppOptions): FastifyInstance {
     done();
   });
 
+  // The COUNT of allowed origins, never the origins themselves: this endpoint is
+  // unauthenticated, and which Zabbix servers an organisation runs is its business.
+  // `restricted: false` is the state worth seeing - it means any Zabbix server may
+  // register devices here, which is otherwise invisible without probing from outside.
+  const zabbixServers = {
+    restricted: config.allowedZabbixServers !== null,
+    count: config.allowedZabbixServers?.length ?? 0,
+  };
+
   app.get('/healthz', async () => ({
     ok: true,
     apns: senders.ios !== undefined,
     fcm: senders.android !== undefined,
+    zabbixServers,
+    build,
   }));
 
   /**
@@ -239,7 +300,21 @@ export function buildApp(options: AppOptions): FastifyInstance {
             'zabbixServer must be an absolute http(s) URL such as https://zabbix.example.com',
         });
       }
-      if (!isAllowedServer(server, config.allowedZabbixServers)) {
+      // The app's demo mode reports a placeholder server that does not exist, so
+      // its session cannot be verified and the allowlist cannot sensibly cover
+      // it. Register it as DEMO_USER instead.
+      //
+      // What this does and does not open up: registration stops being
+      // authenticated for this one origin, so anyone who can reach the relay
+      // can register a token as the demo user. That buys them only the test
+      // pushes they already ask for with their own token (POST
+      // /devices/:token/test proves possession), and both endpoints are rate
+      // limited. It does NOT expose real alerts: /notify needs the shared
+      // secret, and DEMO_USER's username cannot collide with a real Zabbix
+      // user, which is what a serverless /notify would match on.
+      const demo = isDemoZabbixServer(server);
+
+      if (!demo && !isAllowedServer(server, config.allowedZabbixServers)) {
         return reply.code(403).send({
           error: 'server_not_allowed',
           message: 'This relay does not serve that Zabbix server.',
@@ -247,20 +322,24 @@ export function buildApp(options: AppOptions): FastifyInstance {
       }
 
       let user;
-      try {
-        user = await verifier.verify(server, sessionid);
-      } catch (err) {
-        if (err instanceof ZabbixUnreachableError) {
-          request.log.warn({ server, err: err.message }, 'devices: Zabbix unreachable');
-          return reply.code(502).send({ error: 'zabbix_unreachable', message: err.message });
+      if (demo) {
+        user = DEMO_USER;
+      } else {
+        try {
+          user = await verifier.verify(server, sessionid);
+        } catch (err) {
+          if (err instanceof ZabbixUnreachableError) {
+            request.log.warn({ server, err: err.message }, 'devices: Zabbix unreachable');
+            return reply.code(502).send({ error: 'zabbix_unreachable', message: err.message });
+          }
+          throw err;
         }
-        throw err;
-      }
-      if (!user) {
-        return reply.code(403).send({
-          error: 'invalid_session',
-          message: 'Zabbix did not accept this session. Sign in again and retry.',
-        });
+        if (!user) {
+          return reply.code(403).send({
+            error: 'invalid_session',
+            message: 'Zabbix did not accept this session. Sign in again and retry.',
+          });
+        }
       }
 
       const record = await store.upsert({
@@ -279,6 +358,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
           tokenHash: hashToken(deviceToken),
           registeredAt: record.registeredAt,
           prefs: record.prefs ? 'set' : 'none',
+          demo,
         },
         'devices: registered',
       );
@@ -417,15 +497,33 @@ export function buildApp(options: AppOptions): FastifyInstance {
         });
       }
 
-      let server: string | null = null;
+      // Which origins this notification may reach.
+      //
+      // The webhook sends `server` from {$ZABBIX.URL}, but zabbix/README.md
+      // tells single-server deployments they may leave that macro unset - so an
+      // absent `server` is a supported shape and cannot simply be rejected.
+      // What it must NOT mean is "every device the relay knows": that is the
+      // one path able to deliver a push to a device it was not meant for. When
+      // an allowlist exists we scope to it instead, which costs the caller
+      // nothing and makes the wildcard unreachable.
+      let scope: string | readonly string[] | null = null;
       if (body.server !== undefined && body.server.trim() !== '') {
-        server = normaliseZabbixServer(body.server, { allowHttp: true });
-        if (!server) {
+        const named = normaliseZabbixServer(body.server, { allowHttp: true });
+        if (!named) {
           return reply.code(400).send({
             error: 'invalid_server',
             message: 'server must be an absolute http(s) URL when provided.',
           });
         }
+        scope = named;
+      } else if (config.allowedZabbixServers) {
+        scope = config.allowedZabbixServers;
+      } else {
+        request.log.warn(
+          'notify: no `server` in the request and ALLOWED_ZABBIX_SERVERS is unset, so this ' +
+            'matches the recipient on every registered origin. Set {$ZABBIX.URL} in Zabbix, ' +
+            'or ALLOWED_ZABBIX_SERVERS on the relay, to scope it.',
+        );
       }
 
       const hostname = body.hostname ?? '';
@@ -440,7 +538,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
         title,
         body: message,
         recipient: body.recipient,
-        server,
+        server: scope,
         ...(body.boardHint ? { boardHint: body.boardHint } : {}),
         // Decided here, from config, and never from anything the caller asserts
         // directly: the webhook sends group names, the relay owns the list that

@@ -38,6 +38,19 @@ RUN pnpm install --prod --frozen-lockfile --ignore-scripts
 
 # ───────────── runtime ─────────────
 FROM ${NODE_IMAGE} AS runtime
+
+# The build context is this folder, which has no .git, so the commit cannot be
+# discovered here - it has to be handed in. /healthz reports it as build.sha,
+# and reports null when it was not supplied rather than guessing:
+#
+#   docker build --build-arg GIT_SHA=$(git rev-parse --short HEAD) services/push-relay
+#
+# On a platform that builds from a tarball and gives you no build args
+# (CapRover, for one), set ALLCLEAR_BUILD_SHA as an app environment variable
+# instead - the runtime reads the variable, not the ARG.
+ARG GIT_SHA=""
+ENV ALLCLEAR_BUILD_SHA=${GIT_SHA}
+
 ENV NODE_ENV=production \
     PORT=8080 \
     HOST=0.0.0.0 \

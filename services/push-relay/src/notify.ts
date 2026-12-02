@@ -16,8 +16,13 @@ import { criticalSoundFile } from './sounds.js';
 export interface NotifyRequest extends PushNotification {
   /** Zabbix username - the action's {ALERT.SENDTO}. */
   recipient: string;
-  /** Normalised Zabbix frontend URL; when null, devices match by recipient alone. */
-  server: string | null;
+  /**
+   * Which Zabbix origins this notification may reach: one normalised frontend
+   * URL, a list of them (the configured allowlist, when the caller named no
+   * server), or null to match the recipient on every origin. Null is only safe
+   * on a relay serving one Zabbix server - see Store.findByRecipient.
+   */
+  server: string | readonly string[] | null;
 }
 
 export interface NotifyResult {
@@ -64,7 +69,7 @@ export class Notifier {
     const key = dedupeKey(req.eventid, req.status, req.recipient);
     if (this.dedupe.check(key)) {
       this.logger?.info(
-        { eventid: req.eventid, status: req.status },
+        { eventid: req.eventid, status: req.status, severity: req.severity },
         'notify: duplicate inside window, dropped',
       );
       return { sent: 0, failed: 0, devices: 0, deduped: true, removed: [] };
@@ -78,13 +83,22 @@ export class Notifier {
     const suppressed = all.length - devices.length;
     if (suppressed > 0) {
       this.logger?.info(
-        { eventid: req.eventid, status: req.status, suppressed },
+        {
+          eventid: req.eventid,
+          status: req.status,
+          severity: req.severity,
+          matched: all.length,
+          suppressed,
+        },
         'notify: suppressed by device preferences',
       );
     }
     if (devices.length === 0) {
+      // The lines someone reads at 3am asking "why did this not reach me?".
+      // Without `severity` they cannot tell a correctly filtered Information
+      // problem from a Disaster that a broken preference swallowed.
       this.logger?.info(
-        { eventid: req.eventid, status: req.status },
+        { eventid: req.eventid, status: req.status, severity: req.severity, matched: all.length },
         all.length === 0
           ? 'notify: recipient has no registered devices'
           : 'notify: every device suppressed it',

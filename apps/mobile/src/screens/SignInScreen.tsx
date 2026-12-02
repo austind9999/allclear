@@ -12,7 +12,7 @@ import type { Session } from '@allclear/zabbix-client';
 import Screen from '@/components/Screen';
 import { Dot, SwitchRow } from '@/components/primitives';
 import { APP_NAME, APP_TAGLINE } from '@/config';
-import { selectMode } from '@/data/client';
+import { isDemoCredentials, selectMode } from '@/data/client';
 import { readEnv } from '@/platform/env';
 import { useStore } from '@/store';
 import '@/styles/auth.css';
@@ -84,8 +84,12 @@ export default function SignInScreen() {
   const persistSession = useStore((s) => s.persistSession);
   const setPersistSession = useStore((s) => s.setPersistSession);
 
+  // The demo account is the one case that submits with no server at all - and
+  // without this it could not, because the button would still be disabled.
   const canSubmit =
-    login.server.trim() !== '' && login.username.trim() !== '' && login.password !== '';
+    login.username.trim() !== '' &&
+    login.password !== '' &&
+    (login.server.trim() !== '' || isDemoCredentials(login.username, login.password));
 
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -180,9 +184,16 @@ export default function SignInScreen() {
           <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={!canSubmit}>
             Sign in
           </button>
+          {/*
+            Accuracy matters here: `user.login` authenticates internal and LDAP
+            accounts, but an account that signs in only through SAML cannot use
+            it at all (no browser redirect in JSON-RPC), and every account needs
+            a role with API access. See docs/ZABBIX.md.
+          */}
           <p className="auth-helper">
-            Sign in with your Zabbix account — LDAP, internal or SAML, whatever your server uses.
-            Face ID unlocks the app after the first sign-in.
+            Sign in with your Zabbix account — internal or LDAP, with a role that has API access. An
+            account that signs in only through SAML cannot be used here. Face ID unlocks the app
+            after the first sign-in.
           </p>
         </form>
 

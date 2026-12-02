@@ -44,7 +44,7 @@ import {
   ACCESS_REQUEST_TOAST,
   buildAccessRequest,
 } from '@/data/accessRequest';
-import { DEMO_SERVER, isDemoServer } from '@/data/client';
+import { DEMO_SERVER, isDemoCredentials, isDemoServer } from '@/data/client';
 import type { SessionClient } from '@/data/client';
 import { AUTH_ERROR, describeAuthError, describeConnError, isNotAuthorised } from '@/data/errors';
 import { KINDS_FILENAME, parseKindsFile, serializeKinds } from '@/data/kindsFile';
@@ -882,6 +882,14 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
         const server = s.login.server.trim();
         const username = s.login.username.trim();
         const password = s.login.password;
+        // The demo account opens demo mode with the server box left EMPTY, so
+        // the app can be reviewed without handing out a real Zabbix server.
+        // startDemo() is the single entry point - it also loads the demo
+        // boards, which signing in straight through here would skip.
+        if (!s.demo.enabled && !server && isDemoCredentials(username, password)) {
+          await get().startDemo(s.demo.scenario);
+          return;
+        }
         if (!server || !username || !password) {
           set({ authError: AUTH_ERROR.fields });
           return;

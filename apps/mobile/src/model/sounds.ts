@@ -4,7 +4,10 @@
  * Only a **new Disaster problem on an EAS transmitter group** is ever sent as
  * a critical alert, so this picker changes the sound of the one notification
  * that rings through a silenced phone and nothing else. Every other
- * notification uses the system sound and obeys Focus.
+ * notification uses the system sound. That is only about the sound: a new
+ * Disaster on any other group is still Time Sensitive and still pierces a
+ * Focus (severity.ts, `interruptionLevel`), it just will not ring a phone
+ * whose ring/silent switch is off.
  *
  * The file names must match what the iOS app bundles in
  * `ios/App/App/Sounds/` and what the relay sends as APNs `sound.name`

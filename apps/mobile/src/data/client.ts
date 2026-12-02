@@ -33,6 +33,24 @@ export function isDemoServer(server: string): boolean {
   return host === DEMO_SERVER.replace(/^https:\/\//, '');
 }
 
+/**
+ * The demo account. `ada` is the persona the sample data is built around;
+ * `demo` is accepted as well, because it is what anyone handed only a username
+ * and a password will try first - App Review among them.
+ */
+export const DEMO_USERNAMES: readonly string[] = ['ada', 'demo'];
+export const DEMO_PASSWORD = 'demo';
+
+/**
+ * True for the demo credentials. Sign-in accepts these with the server box left
+ * EMPTY, which is the only way to hand someone a working account without also
+ * handing out a real Zabbix server - what Apple's Guideline 2.1(a) asks for.
+ * The server is still required for every other username.
+ */
+export function isDemoCredentials(username: string, password: string): boolean {
+  return DEMO_USERNAMES.includes(username.trim().toLowerCase()) && password === DEMO_PASSWORD;
+}
+
 export interface SessionClientOptions {
   /** what the user typed on the sign-in screen (or DEMO_SERVER) */
   server: string;

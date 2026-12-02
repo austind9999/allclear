@@ -27,13 +27,131 @@ describe('GET /healthz', () => {
     const t = open({ platforms: ['ios'] });
     const res = await t.app.inject({ method: 'GET', url: '/healthz' });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ ok: true, apns: true, fcm: false });
+    expect(res.json()).toMatchObject({ ok: true, apns: true, fcm: false });
   });
 
   it('reports both platforms when both senders exist', async () => {
     const t = open();
     const res = await t.app.inject({ method: 'GET', url: '/healthz' });
-    expect(res.json()).toEqual({ ok: true, apns: true, fcm: true });
+    expect(res.json()).toMatchObject({ ok: true, apns: true, fcm: true });
+  });
+
+  it('reports the running build so a deploy can be confirmed without reading logs', async () => {
+    const t = open();
+    const { build } = (await t.app.inject({ method: 'GET', url: '/healthz' })).json();
+    // version comes from this package's own package.json, not a literal, so
+    // assert it was actually read rather than pinning the number.
+    expect(build.version).toEqual(expect.any(String));
+    expect(build.version).not.toBe('unknown');
+    expect(Number.isNaN(Date.parse(build.startedAt))).toBe(false);
+  });
+
+  it('reports sha null when the image was built without one, rather than guessing', async () => {
+    const before = process.env.ALLCLEAR_BUILD_SHA;
+    delete process.env.ALLCLEAR_BUILD_SHA;
+    try {
+      const t = open();
+      const { build } = (await t.app.inject({ method: 'GET', url: '/healthz' })).json();
+      expect(build.sha).toBeNull();
+    } finally {
+      if (before === undefined) delete process.env.ALLCLEAR_BUILD_SHA;
+      else process.env.ALLCLEAR_BUILD_SHA = before;
+    }
+  });
+
+  it('reports the sha the image was built with', async () => {
+    const before = process.env.ALLCLEAR_BUILD_SHA;
+    process.env.ALLCLEAR_BUILD_SHA = '  deadbee  ';
+    try {
+      const t = open();
+      const { build } = (await t.app.inject({ method: 'GET', url: '/healthz' })).json();
+      expect(build.sha).toBe('deadbee');
+    } finally {
+      if (before === undefined) delete process.env.ALLCLEAR_BUILD_SHA;
+      else process.env.ALLCLEAR_BUILD_SHA = before;
+    }
+  });
+
+  it('treats a blank sha as absent', async () => {
+    const before = process.env.ALLCLEAR_BUILD_SHA;
+    process.env.ALLCLEAR_BUILD_SHA = '   ';
+    try {
+      const t = open();
+      const { build } = (await t.app.inject({ method: 'GET', url: '/healthz' })).json();
+      expect(build.sha).toBeNull();
+    } finally {
+      if (before === undefined) delete process.env.ALLCLEAR_BUILD_SHA;
+      else process.env.ALLCLEAR_BUILD_SHA = before;
+    }
+  });
+});
+
+describe('/notify scoping', () => {
+  // The wildcard is the only path able to deliver a push to a device it was not
+  // meant for: same username, different Zabbix server, two different people.
+  it('scopes to the allowlist when the webhook sends no server', async () => {
+    const t = open({ allowedZabbixServers: [SERVER_A] });
+    await register(t, { deviceToken: APNS_TOKEN, platform: 'ios', zabbixServer: SERVER_A });
+    await register(t, {
+      deviceToken: APNS_TOKEN_2,
+      platform: 'ios',
+      zabbixServer: SERVER_B,
+      sessionid: 'ada-session',
+    });
+
+    const res = await notify(t, { recipient: ADA.username });
+    expect(res.statusCode).toBe(200);
+    // only the device on the allowed origin, not the same username elsewhere
+    expect(res.json().sent).toBe(1);
+    expect(t.ios.calls.map((c) => c.deviceToken)).toEqual([APNS_TOKEN]);
+  });
+
+  it('still honours an explicit server over the allowlist', async () => {
+    // the allowlist holds ORIGINS; SERVER_B carries a path, so name its origin
+    const t = open({ allowedZabbixServers: [SERVER_A, new URL(SERVER_B).origin] });
+    await register(t, { deviceToken: APNS_TOKEN, platform: 'ios', zabbixServer: SERVER_A });
+    await register(t, {
+      deviceToken: APNS_TOKEN_2,
+      platform: 'ios',
+      zabbixServer: SERVER_B,
+      sessionid: 'ada-session',
+    });
+
+    const res = await notify(t, { recipient: ADA.username, server: SERVER_B });
+    expect(res.statusCode).toBe(200);
+    expect(t.ios.calls.map((c) => c.deviceToken)).toEqual([APNS_TOKEN_2]);
+  });
+
+  it('keeps matching every origin when no allowlist is configured', async () => {
+    // The documented single-server shape: {$ZABBIX.URL} unset AND no allowlist.
+    // Supported, warned about, and unchanged - this is what must not break.
+    const t = open();
+    await register(t, { deviceToken: APNS_TOKEN, platform: 'ios', zabbixServer: SERVER_A });
+    await register(t, {
+      deviceToken: APNS_TOKEN_2,
+      platform: 'ios',
+      zabbixServer: SERVER_B,
+      sessionid: 'ada-session',
+    });
+
+    const res = await notify(t, { recipient: ADA.username });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().sent).toBe(2);
+  });
+});
+
+describe('GET /healthz', () => {
+  it('reports an unrestricted relay', async () => {
+    const t = open();
+    const body = (await t.app.inject({ method: 'GET', url: '/healthz' })).json();
+    expect(body.zabbixServers).toEqual({ restricted: false, count: 0 });
+  });
+
+  it('reports how many origins are allowed, never which', async () => {
+    const t = open({ allowedZabbixServers: [SERVER_A, SERVER_B] });
+    const body = (await t.app.inject({ method: 'GET', url: '/healthz' })).json();
+    expect(body.zabbixServers).toEqual({ restricted: true, count: 2 });
+    expect(JSON.stringify(body)).not.toContain(SERVER_A);
   });
 });
 
@@ -114,6 +232,55 @@ describe('POST /devices', () => {
     expect(res.statusCode).toBe(403);
     expect(res.json().error).toBe('invalid_session');
     expect(t.store.size).toBe(0);
+  });
+
+  // The app's demo mode reports a placeholder host that does not resolve, so a
+  // session against it can never be verified. Without this the App Review
+  // tester's "Send a test notification" cannot work at all.
+  it('registers a demo device without contacting Zabbix', async () => {
+    const t = open();
+    const res = await register(t, {
+      deviceToken: APNS_TOKEN,
+      platform: 'ios',
+      zabbixServer: 'https://zabbix.demo.example',
+      sessionid: 'demo-session',
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ registered: true });
+    // never reaches out for a host that does not exist
+    expect(t.verifier.calls).toHaveLength(0);
+    expect(t.store.get(APNS_TOKEN)).toMatchObject({
+      zabbixServer: 'https://zabbix.demo.example',
+      username: 'demo@zabbix.demo.example',
+      userid: 'demo',
+    });
+  });
+
+  it('lets a demo device through even with an allowlist set', async () => {
+    const t = open({ allowedZabbixServers: ['https://zabbix.example.com'] });
+    const res = await register(t, {
+      deviceToken: APNS_TOKEN,
+      platform: 'ios',
+      zabbixServer: 'https://zabbix.demo.example/',
+      sessionid: 'demo-session',
+    });
+    expect(res.statusCode).toBe(200);
+    expect(t.verifier.calls).toHaveLength(0);
+  });
+
+  it('does not treat a lookalike of the demo host as the demo', async () => {
+    const t = open();
+    const res = await register(t, {
+      deviceToken: APNS_TOKEN,
+      platform: 'ios',
+      zabbixServer: 'https://zabbix.demo.example.evil.test',
+      sessionid: 'ada-session',
+    });
+    // falls through to the normal path, which verifies
+    expect(t.verifier.calls).toHaveLength(1);
+    expect(res.statusCode).toBe(200);
+    expect(t.store.get(APNS_TOKEN)?.username).toBe(ADA.username);
   });
 
   it('answers 403 for a server outside ALLOWED_ZABBIX_SERVERS', async () => {

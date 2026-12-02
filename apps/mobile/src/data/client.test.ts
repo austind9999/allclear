@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO_SERVER, isDemoServer, proxiedTransport, selectMode } from './client';
+import {
+  DEMO_SERVER,
+  createSessionClient,
+  isDemoCredentials,
+  isDemoServer,
+  proxiedTransport,
+  selectMode,
+} from './client';
 import type { PlatformInfo } from './client';
 import type { AppEnv } from '@/platform/env';
 
@@ -76,5 +83,42 @@ describe('proxiedTransport', () => {
     const t = proxiedTransport(inner, '/zabbix-proxy');
     await t.post('https://zabbix.example.com/api_jsonrpc.php', {}, {});
     expect(seen).toEqual(['/zabbix-proxy/api_jsonrpc.php']);
+  });
+});
+
+describe('isDemoCredentials', () => {
+  it('accepts either demo username, case and padding insensitive', () => {
+    expect(isDemoCredentials('ada', 'demo')).toBe(true);
+    expect(isDemoCredentials('demo', 'demo')).toBe(true);
+    expect(isDemoCredentials('  ADA  ', 'demo')).toBe(true);
+    expect(isDemoCredentials('Demo', 'demo')).toBe(true);
+  });
+
+  it('requires the exact password - a real account must not fall into demo data', () => {
+    expect(isDemoCredentials('ada', 'Demo')).toBe(false);
+    expect(isDemoCredentials('ada', 'demo ')).toBe(false);
+    expect(isDemoCredentials('ada', '')).toBe(false);
+  });
+
+  it('rejects any other username', () => {
+    expect(isDemoCredentials('oncall', 'demo')).toBe(false);
+    expect(isDemoCredentials('', 'demo')).toBe(false);
+    // the denied-account demo still goes through the placeholder server
+    expect(isDemoCredentials('denied', 'demo')).toBe(false);
+  });
+});
+
+describe('demo client identity', () => {
+  // The relay keys a registration on session.server. If a demo session ever
+  // reported the empty string the user typed instead of the placeholder, the
+  // relay would reject it and demo test pushes would silently stop working.
+  it('reports the demo placeholder as the session server, whatever was typed', async () => {
+    const { client, mode } = createSessionClient(
+      { server: '', demo: { scenario: 'degraded' } },
+      { isNative: () => true, env: env() },
+    );
+    expect(mode).toBe('demo');
+    const session = await client.login('ada', 'demo');
+    expect(session.server).toBe(DEMO_SERVER);
   });
 });

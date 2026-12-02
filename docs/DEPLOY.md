@@ -299,8 +299,48 @@ Generate new private key_. This JSON file is what `FCM_SERVICE_ACCOUNT_PATH` poi
 pnpm build && pnpm --filter @allclear/mobile exec cap sync
 ```
 
-then archive in Xcode and generate a signed bundle in Android Studio. Bump the version in
-`apps/mobile/package.json`, the Xcode target and `android/app/build.gradle` together.
+then archive in Xcode. (This export has no Android project; add one with `cap add android` per
+2.4 if you need it, and bump `android/app/build.gradle` alongside the rest.)
+
+The version lives in **three places that must always agree**, and the scheme is `1.0.N` with build
+`N`:
+
+| Where                                               | Key                             |
+| --------------------------------------------------- | ------------------------------- |
+| `apps/mobile/ios/App/App.xcodeproj/project.pbxproj` | `MARKETING_VERSION` = `1.0.N`   |
+| `apps/mobile/ios/App/App.xcodeproj/project.pbxproj` | `CURRENT_PROJECT_VERSION` = `N` |
+| `apps/mobile/src/config.ts`                         | `APP_VERSION` = `'1.0.N'`       |
+
+Both pbxproj keys appear **twice**, once per build configuration, so that is four lines to edit.
+`APP_VERSION` is what the Settings footer renders and is the only copy on the web side - miss it
+and TestFlight shows the new build while the app's own footer still reads the old one.
+`Info.plist` reads both values from the build settings via `$(MARKETING_VERSION)` and
+`$(CURRENT_PROJECT_VERSION)`, so it never needs editing. `apps/mobile/package.json` is **not** part
+of the scheme and does not track the app version.
+
+#### TestFlight release notes
+
+Once the upload has finished processing, set the "What to Test" text with:
+
+```sh
+export ASC_APP_ID=...        # the app's numeric App Store Connect id
+export ASC_KEY_ID=...        # API key id; the .p8 lives at
+                             # ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
+export ASC_ISSUER_ID=...     # issuer id for that key
+scripts/testflight-notes.sh <buildNumber> <notesFile>
+```
+
+The values are deliberately not committed. It exits `3` if the build has not arrived yet and `4`
+if Apple is still processing it, so waiting for processing is a loop around those two codes - see
+the header of the script.
+
+It shells out to `curl` rather than using Node's `fetch`, and that is not an accident: **Node
+cannot verify `api.appstoreconnect.apple.com`.** It receives the genuine Apple chain and has
+`DigiCert Global Root G3` among its bundled roots - the intermediate's signature even verifies
+against that root's public key - but the name comparison fails, so it reports
+`UNABLE_TO_GET_ISSUER_CERT_LOCALLY`. `node --use-system-ca` does not help and it is not a proxy;
+it reproduces on different machines with the same Node build. `curl` uses the macOS keychain and
+works, so Node is used only to sign the JWT, which needs no network.
 
 ---
 
@@ -323,7 +363,10 @@ Allclear is usually a staff-only app. You do **not** need a public store listing
 1. In App Store Connect → _Pricing and Availability_ → set _Availability_ to **Private - custom
    app** and enter your organisation's Apple Business Manager (ABM) _Organization ID_.
 2. Submit the build for App Review as usual (private apps are still reviewed; mention in the notes
-   that it requires a Zabbix server and provide the demo mode for the reviewer).
+   that it requires a Zabbix server and give the reviewer the demo account). Put **`demo` /
+   `demo`** in _Beta App Review Information_ with the _Sign-in required_ box ticked, and say that
+   the **server field is left empty**. Guideline 2.1(a) is rejected without working credentials -
+   a demo video or a "tap the sample data button" note is explicitly not accepted.
 3. In ABM → _Apps and Books_, buy the required number of licences (free) and assign them to a
    location.
 4. Distribute with your MDM (see Intune below) or let users install from the organisation's private
@@ -433,10 +476,11 @@ The cost, honestly:
 - An iOS app the user **force-quit** from the app switcher runs no background handler at all -
   nothing appears until they open Allclear again. Android behaves the same way for an app that was
   **force-stopped** in system settings, though a merely backgrounded app is woken normally.
-- **Critical Alerts do not apply**, and for this app are not obtainable at all (section 2.3).
-  Where a deployment does hold the entitlement, the level is not the obstacle - it is a property of
-  the notification content either way - but only the relay builds the full-volume _critical sound_,
-  so `APNS_CRITICAL=true` has no effect unless `RELAY_VISIBLE_ALERTS=true` as well.
+- **Critical Alerts do not apply on this path**, though not because the entitlement is missing:
+  Apple granted it on 2026-11-20 and the build has carried it since 1.0.16 (section 2.3). The
+  interruption level is not the obstacle either, being a property of the notification content. What
+  only the relay can build is the full-volume _critical sound_, so `APNS_CRITICAL=true` has no
+  effect unless `RELAY_VISIBLE_ALERTS=true` as well.
 - The iOS build must have **Background Modes → Remote notifications** (section 2.3); without it the
   background push wakes nothing.
 
@@ -570,6 +614,15 @@ phone.
 - **Restrict who can register.** Set `ALLOWED_ZABBIX_SERVERS` so a stranger cannot use your relay
   with their own Zabbix server, and keep the relay itself behind TLS. The relay is safe to share
   between several Zabbix servers of the same organisation.
+- **The demo origin is the one exception.** A registration for `https://zabbix.demo.example` skips
+  both the allowlist and session verification, because that host is reserved by RFC 2606 and does
+  not resolve - there is nothing to verify against. It exists so App Review (and anyone trying the
+  app) can use **Send a test notification** for real. The exposure is bounded: such a device is
+  stored under the username `demo@zabbix.demo.example`, which cannot collide with a real Zabbix
+  user, and `/notify` still requires `ALLCLEAR_WEBHOOK_SECRET`. All an unauthenticated caller gains
+  is the ability to send test pushes to a device token it already holds, which both endpoints rate
+  limit. If you would rather not offer it at all, drop `POST /devices` for that origin at your
+  reverse proxy.
 - **What the relay stores:** device tokens (it needs them to send), the Zabbix server and username
   they belong to, and a **hash** of the session id used to verify the registration. It never sees a
   password and never stores problem contents beyond the in-memory dedupe window.

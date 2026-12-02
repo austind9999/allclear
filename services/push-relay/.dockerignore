@@ -6,6 +6,10 @@ test
 coverage
 .env
 .env.*
+# `.env.*` matches a name that STARTS with `.env.` - it does not match one that
+# merely ends in `.env`, which is how caprover.env (a real deployment's config)
+# stayed in the build context. `*.env` covers both.
+*.env
 !.env.example
 *.p8
 *.p12
