@@ -32,10 +32,10 @@ zabbix_export:
   version: '6.0'
   date: '2026-12-03T00:00:00Z'
   groups:
-    - uuid: 86028d8ea9c6b9d459af1602409930c1
+    - uuid: 86028d8ea9c649d499af1602409930c1
       name: Templates/Applications
   templates:
-    - uuid: dce8861e1a4687511261b72bcd8f613e
+    - uuid: dce8861e1a4647519261b72bcd8f613e
       template: 'Allclear push relay'
       name: 'Allclear push relay'
       description: |
@@ -48,7 +48,7 @@ zabbix_export:
       groups:
         - name: Templates/Applications
       items:
-        - uuid: c802e5bf70f18462135d267ef7ed220f
+        - uuid: c802e5bf70f14462935d267ef7ed220f
           name: 'Allclear relay: /healthz raw'
           type: HTTP_AGENT
           key: allclear.healthz
@@ -70,7 +70,7 @@ zabbix_export:
             - tag: component
               value: health
           triggers:
-            - uuid: 7732c7fc781b91a251722dd9b5945a8f
+            - uuid: 7732c7fc781b41a291722dd9b5945a8f
               expression: 'nodata(/Allclear push relay/allclear.healthz,3m)=1'
               name: 'Allclear relay: not answering /healthz'
               priority: HIGH
@@ -84,7 +84,7 @@ zabbix_export:
               tags:
                 - tag: scope
                   value: availability
-        - uuid: 0bdcf8ee26d0291ecc4b19814ec1bd6d
+        - uuid: 0bdcf8ee26d0491e8c4b19814ec1bd6d
           name: 'Allclear relay: ok'
           type: DEPENDENT
           delay: '0'
@@ -110,7 +110,7 @@ zabbix_export:
           tags:
             - tag: component
               value: health
-        - uuid: 6a82f1bc8c82e94afefd899933064cac
+        - uuid: 6a82f1bc8c82494abefd899933064cac
           name: 'Allclear relay: APNs configured'
           type: DEPENDENT
           delay: '0'
@@ -135,7 +135,7 @@ zabbix_export:
             - tag: component
               value: health
           triggers:
-            - uuid: 63c1920b63696fe2dd85b79ed0b47fbf
+            - uuid: 63c1920b63694fe29d85b79ed0b47fbf
               expression: 'last(/Allclear push relay/allclear.apns)=0'
               name: 'Allclear relay: APNs not configured, no iPhone can be paged'
               priority: HIGH
@@ -146,7 +146,7 @@ zabbix_export:
               tags:
                 - tag: scope
                   value: notification
-        - uuid: f586e6f3e591b607f636df0e1aea91f2
+        - uuid: f586e6f3e5914607b636df0e1aea91f2
           name: 'Allclear relay: FCM configured'
           type: DEPENDENT
           delay: '0'
@@ -170,7 +170,7 @@ zabbix_export:
           tags:
             - tag: component
               value: health
-        - uuid: f4f3c2924a2d66d01bb76ca8e5491907
+        - uuid: f4f3c2924a2d46d09bb76ca8e5491907
           name: 'Allclear relay: Zabbix server allowlist enforced'
           type: DEPENDENT
           delay: '0'
@@ -196,7 +196,7 @@ zabbix_export:
             - tag: component
               value: security
           triggers:
-            - uuid: 64f4b86f15006781477b30776248a123
+            - uuid: 64f4b86f15004781877b30776248a123
               expression: 'last(/Allclear push relay/allclear.zabbix_servers.restricted)=0'
               name: 'Allclear relay: Zabbix server allowlist is not set'
               priority: AVERAGE
@@ -209,7 +209,7 @@ zabbix_export:
               tags:
                 - tag: scope
                   value: security
-        - uuid: 514c1ba34f4d0a39cb63093649f34e9b
+        - uuid: 514c1ba34f4d4a398b63093649f34e9b
           name: 'Allclear relay: allowed Zabbix origins'
           type: DEPENDENT
           delay: '0'
@@ -226,7 +226,7 @@ zabbix_export:
           tags:
             - tag: component
               value: security
-        - uuid: ae4f5f2c9377fa80490f0033df9f2cdc
+        - uuid: ae4f5f2c93774a80890f0033df9f2cdc
           name: 'Allclear relay: Critical Alerts enabled'
           type: DEPENDENT
           delay: '0'
@@ -251,7 +251,7 @@ zabbix_export:
             - tag: component
               value: eas
           triggers:
-            - uuid: 7915a8f6151976cfc36eec1876471ffe
+            - uuid: 7915a8f6151946cf836eec1876471ffe
               expression: 'last(/Allclear push relay/allclear.eas.critical)=1 and last(/Allclear push relay/allclear.eas.groups)=0'
               name: 'Allclear relay: Critical Alerts enabled but no host group qualifies'
               priority: WARNING
@@ -266,7 +266,7 @@ zabbix_export:
               tags:
                 - tag: scope
                   value: eas
-        - uuid: 5e2487c90ca63f2509e743affcc289b0
+        - uuid: 5e2487c90ca64f2589e743affcc289b0
           name: 'Allclear relay: EAS host groups configured'
           type: DEPENDENT
           delay: '0'
@@ -286,7 +286,7 @@ zabbix_export:
           tags:
             - tag: component
               value: eas
-        - uuid: bf81dbb38aab91d7caab9a5485960a36
+        - uuid: bf81dbb38aab41d78aab9a5485960a36
           name: 'Allclear relay: version'
           type: DEPENDENT
           delay: '0'
@@ -304,7 +304,7 @@ zabbix_export:
           tags:
             - tag: component
               value: build
-        - uuid: fa6856fe0e381870c090de10b3b4c23c
+        - uuid: fa6856fe0e3848708090de10b3b4c23c
           name: 'Allclear relay: commit'
           type: DEPENDENT
           delay: '0'
@@ -325,7 +325,7 @@ zabbix_export:
           tags:
             - tag: component
               value: build
-        - uuid: cefcfa3e4acf1250963b081cd5be2b33
+        - uuid: cefcfa3e4acf4250963b081cd5be2b33
           name: 'Allclear relay: started at'
           type: DEPENDENT
           delay: '0'
@@ -344,7 +344,7 @@ zabbix_export:
             - tag: component
               value: build
           triggers:
-            - uuid: f6befcec27ada5bf6eb882b9acfabd47
+            - uuid: f6befcec27ad45bfaeb882b9acfabd47
               expression: 'last(/Allclear push relay/allclear.build.started_at,#1)<>last(/Allclear push relay/allclear.build.started_at,#2)'
               name: 'Allclear relay: restarted'
               priority: INFO
@@ -359,7 +359,7 @@ zabbix_export:
                 - tag: scope
                   value: build
       valuemaps:
-        - uuid: a2899e1e91372563b1228803c33356b9
+        - uuid: a2899e1e91374563b1228803c33356b9
           name: 'Yes/No'
           mappings:
             - value: '0'
