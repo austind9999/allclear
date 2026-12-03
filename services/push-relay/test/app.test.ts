@@ -153,6 +153,27 @@ describe('GET /healthz', () => {
     expect(body.zabbixServers).toEqual({ restricted: true, count: 2 });
     expect(JSON.stringify(body)).not.toContain(SERVER_A);
   });
+
+  it('reports Critical Alerts off when no APNs block is configured', async () => {
+    const t = open();
+    const body = (await t.app.inject({ method: 'GET', url: '/healthz' })).json();
+    expect(body.eas).toEqual({ critical: false, groups: 0 });
+  });
+
+  it('reports how many EAS host groups are configured, never which', async () => {
+    const t = open({ apnsCritical: true, easHostGroups: ['EAS Transmitters', 'EAS Encoders'] });
+    const body = (await t.app.inject({ method: 'GET', url: '/healthz' })).json();
+    expect(body.eas).toEqual({ critical: true, groups: 2 });
+    expect(JSON.stringify(body)).not.toContain('EAS Transmitters');
+  });
+
+  it('exposes the entitlement-on-but-no-groups state that silently downgrades every Disaster', async () => {
+    const t = open({ apnsCritical: true, easHostGroups: [] });
+    const body = (await t.app.inject({ method: 'GET', url: '/healthz' })).json();
+    // Nothing else about this relay looks wrong, which is exactly why it needs
+    // a trigger: no event can qualify, so Critical Alerts never fire.
+    expect(body.eas).toEqual({ critical: true, groups: 0 });
+  });
 });
 
 describe('POST /devices', () => {

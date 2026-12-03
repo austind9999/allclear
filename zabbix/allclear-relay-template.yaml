@@ -1,0 +1,399 @@
+# Allclear push relay - self-monitoring template (export format 6.0; imports on 6.0 LTS and newer).
+#
+# WHY THIS EXISTS
+#
+# Everything else in this folder makes Zabbix page a phone. Nothing makes Zabbix watch the thing
+# doing the paging. If the relay dies, no push is sent and no alert says so - the silence is
+# indistinguishable from a quiet night, which is the one failure a monitoring tool must not have.
+#
+# Three of the states below answer HTTP 200 and look perfectly healthy from outside while pushes
+# are dead or degraded, so they each get their own trigger:
+#
+#   apns = 0                       the APNs signing key failed to load; no iPhone can be paged
+#   zabbixServers.restricted = 0   the allowlist was lost in a redeploy; any server may register
+#   eas.critical = 1, groups = 0   the Critical Alerts entitlement is on but no event can qualify,
+#                                  so every Disaster quietly goes out as Time Sensitive
+#
+# Import: Data collection → Templates → Import (6.x / 7.x). Tick "Create new" and "Update existing"
+# for Templates, Template groups and Value maps. Then attach the template to any host - it polls a
+# URL, so the host needs no agent. A host named after the relay ("push.example.com") reads best.
+#
+# REQUIRES the global macro {$ALLCLEAR.RELAY_URL}, which the media type already uses. It must be
+# the relay's BASE url with no trailing slash and no /notify suffix, e.g. https://push.example.com
+# - this template appends /healthz. See README.md section 2.
+#
+# The endpoint is unauthenticated and deliberately reports counts, never names: how many origins
+# may register and how many EAS host groups are configured, never which. Nothing secret is polled
+# here, so the item history is safe to keep.
+zabbix_export:
+  version: '6.0'
+  date: '2026-12-03T00:00:00Z'
+  groups:
+    -
+      uuid: 86028d8ea9c6b9d459af1602409930c1
+      name: Templates/Applications
+  templates:
+    -
+      uuid: dce8861e1a4687511261b72bcd8f613e
+      template: 'Allclear push relay'
+      name: 'Allclear push relay'
+      description: |
+        Polls GET /healthz on the Allclear push relay once a minute and alerts on the states that
+        still answer 200 while pushes are dead.
+
+        Needs the global macro {$ALLCLEAR.RELAY_URL} (base URL, no trailing slash).
+
+        Source: https://github.com/austind9999/allclear - services/push-relay
+      groups:
+        -
+          name: Templates/Applications
+      items:
+        -
+          uuid: c802e5bf70f18462135d267ef7ed220f
+          name: 'Allclear relay: /healthz raw'
+          type: HTTP_AGENT
+          key: allclear.healthz
+          delay: 1m
+          history: 1h
+          value_type: TEXT
+          description: |
+            Master item. Every other item here is derived from this one response, so the relay is
+            polled once a minute in total, not once per metric.
+
+            A failed request (connection refused, TLS failure, timeout, any status but 200) leaves
+            this item unsupported and stores nothing, which is what the "not answering" trigger
+            keys on.
+          url: '{$ALLCLEAR.RELAY_URL}/healthz'
+          status_codes: '200'
+          timeout: 10s
+          tags:
+            -
+              tag: component
+              value: health
+        -
+          uuid: 0bdcf8ee26d0291ecc4b19814ec1bd6d
+          name: 'Allclear relay: ok'
+          type: DEPENDENT
+          key: allclear.ok
+          history: 7d
+          value_type: UNSIGNED
+          description: |
+            The handler's own self-report. Today it is a constant `true`, so it carries no signal
+            on its own and deliberately has no trigger - the "not answering" trigger is what
+            catches a dead relay. Collected so that if a future version ever reports `ok: false`,
+            the history is already here to key a trigger on.
+          valuemap:
+            name: 'Yes/No'
+          preprocessing:
+            -
+              type: JSONPATH
+              parameters:
+                - '$.ok'
+            -
+              type: BOOL_TO_DECIMAL
+              parameters:
+                - ''
+          master_item:
+            key: allclear.healthz
+          tags:
+            -
+              tag: component
+              value: health
+        -
+          uuid: 6a82f1bc8c82e94afefd899933064cac
+          name: 'Allclear relay: APNs configured'
+          type: DEPENDENT
+          key: allclear.apns
+          history: 7d
+          value_type: UNSIGNED
+          description: |
+            Whether the APNs signing key loaded at startup. 0 means no iPhone can be paged by this
+            relay, however healthy the rest of it looks.
+          valuemap:
+            name: 'Yes/No'
+          preprocessing:
+            -
+              type: JSONPATH
+              parameters:
+                - '$.apns'
+            -
+              type: BOOL_TO_DECIMAL
+              parameters:
+                - ''
+          master_item:
+            key: allclear.healthz
+          tags:
+            -
+              tag: component
+              value: health
+        -
+          uuid: f586e6f3e591b607f636df0e1aea91f2
+          name: 'Allclear relay: FCM configured'
+          type: DEPENDENT
+          key: allclear.fcm
+          history: 7d
+          value_type: UNSIGNED
+          description: |
+            Whether a Firebase service account loaded. Expected to be 0 on an iOS-only deployment,
+            so this has no trigger - add one only if you ship the Android build.
+          valuemap:
+            name: 'Yes/No'
+          preprocessing:
+            -
+              type: JSONPATH
+              parameters:
+                - '$.fcm'
+            -
+              type: BOOL_TO_DECIMAL
+              parameters:
+                - ''
+          master_item:
+            key: allclear.healthz
+          tags:
+            -
+              tag: component
+              value: health
+        -
+          uuid: f4f3c2924a2d66d01bb76ca8e5491907
+          name: 'Allclear relay: Zabbix server allowlist enforced'
+          type: DEPENDENT
+          key: allclear.zabbix_servers.restricted
+          history: 7d
+          value_type: UNSIGNED
+          description: |
+            Whether ALLOWED_ZABBIX_SERVERS is set. 0 means any Zabbix server on the internet may
+            register devices against this relay - which is supported, but is almost never what was
+            intended, and is invisible from outside without probing.
+          valuemap:
+            name: 'Yes/No'
+          preprocessing:
+            -
+              type: JSONPATH
+              parameters:
+                - '$.zabbixServers.restricted'
+            -
+              type: BOOL_TO_DECIMAL
+              parameters:
+                - ''
+          master_item:
+            key: allclear.healthz
+          tags:
+            -
+              tag: component
+              value: security
+        -
+          uuid: 514c1ba34f4d0a39cb63093649f34e9b
+          name: 'Allclear relay: allowed Zabbix origins'
+          type: DEPENDENT
+          key: allclear.zabbix_servers.count
+          history: 7d
+          value_type: UNSIGNED
+          description: 'How many origins the allowlist holds. The relay never reports which.'
+          preprocessing:
+            -
+              type: JSONPATH
+              parameters:
+                - '$.zabbixServers.count'
+          master_item:
+            key: allclear.healthz
+          tags:
+            -
+              tag: component
+              value: security
+        -
+          uuid: ae4f5f2c9377fa80490f0033df9f2cdc
+          name: 'Allclear relay: Critical Alerts enabled'
+          type: DEPENDENT
+          key: allclear.eas.critical
+          history: 7d
+          value_type: UNSIGNED
+          description: |
+            APNS_CRITICAL, the entitlement flag that lets a Disaster ring through a silenced phone.
+            On its own it does nothing: it needs at least one EAS host group as well.
+          valuemap:
+            name: 'Yes/No'
+          preprocessing:
+            -
+              type: JSONPATH
+              parameters:
+                - '$.eas.critical'
+            -
+              type: BOOL_TO_DECIMAL
+              parameters:
+                - ''
+          master_item:
+            key: allclear.healthz
+          tags:
+            -
+              tag: component
+              value: eas
+        -
+          uuid: 5e2487c90ca63f2509e743affcc289b0
+          name: 'Allclear relay: EAS host groups configured'
+          type: DEPENDENT
+          key: allclear.eas.groups
+          history: 7d
+          value_type: UNSIGNED
+          description: |
+            How many host groups may raise a Critical Alert (EAS_HOST_GROUPS). The relay never
+            reports which. 0 with the entitlement on is the trap - see the trigger.
+          preprocessing:
+            -
+              type: JSONPATH
+              parameters:
+                - '$.eas.groups'
+          master_item:
+            key: allclear.healthz
+          tags:
+            -
+              tag: component
+              value: eas
+        -
+          uuid: bf81dbb38aab91d7caab9a5485960a36
+          name: 'Allclear relay: version'
+          type: DEPENDENT
+          key: allclear.build.version
+          history: 7d
+          value_type: CHAR
+          description: 'From the relay package.json.'
+          preprocessing:
+            -
+              type: JSONPATH
+              parameters:
+                - '$.build.version'
+          master_item:
+            key: allclear.healthz
+          tags:
+            -
+              tag: component
+              value: build
+        -
+          uuid: fa6856fe0e381870c090de10b3b4c23c
+          name: 'Allclear relay: commit'
+          type: DEPENDENT
+          key: allclear.build.sha
+          history: 7d
+          value_type: CHAR
+          description: |
+            Short commit of the running image, or "null" when the deployment did not supply
+            ALLCLEAR_BUILD_SHA. This is the only reliable answer to "is the deployed relay
+            current?" - see docs/DEPLOY.md.
+          preprocessing:
+            -
+              type: JSONPATH
+              parameters:
+                - '$.build.sha'
+          master_item:
+            key: allclear.healthz
+          tags:
+            -
+              tag: component
+              value: build
+        -
+          uuid: cefcfa3e4acf1250963b081cd5be2b33
+          name: 'Allclear relay: started at'
+          type: DEPENDENT
+          key: allclear.build.started_at
+          history: 7d
+          value_type: CHAR
+          description: 'ISO 8601 process start. Changes only when the relay actually restarted.'
+          preprocessing:
+            -
+              type: JSONPATH
+              parameters:
+                - '$.build.startedAt'
+          master_item:
+            key: allclear.healthz
+          tags:
+            -
+              tag: component
+              value: build
+      triggers:
+        -
+          uuid: 7732c7fc781b91a251722dd9b5945a8f
+          expression: 'nodata(/Allclear push relay/allclear.healthz,3m)=1'
+          name: 'Allclear relay: not answering /healthz'
+          priority: HIGH
+          description: |
+            Three consecutive polls returned nothing usable - the relay is down, unreachable, or
+            answering something other than 200.
+
+            While this is firing, NO push from this Zabbix server is reaching anyone's phone, and
+            no other alert will say so. Treat quiet as suspect until this clears.
+          manual_close: 'YES'
+          tags:
+            -
+              tag: scope
+              value: availability
+        -
+          uuid: 63c1920b63696fe2dd85b79ed0b47fbf
+          expression: 'last(/Allclear push relay/allclear.apns)=0'
+          name: 'Allclear relay: APNs not configured, no iPhone can be paged'
+          priority: HIGH
+          description: |
+            The relay is up and answering 200, but the APNs signing key did not load, so every
+            push to an iPhone is dropped. Usually a missing or expired .p8, or a key path that did
+            not survive a redeploy. Check the startup log for "APNs disabled: ...".
+          tags:
+            -
+              tag: scope
+              value: notification
+        -
+          uuid: 64f4b86f15006781477b30776248a123
+          expression: 'last(/Allclear push relay/allclear.zabbix_servers.restricted)=0'
+          name: 'Allclear relay: Zabbix server allowlist is not set'
+          priority: AVERAGE
+          description: |
+            ALLOWED_ZABBIX_SERVERS is empty, so any Zabbix server may register devices here and
+            /notify without a `server` field matches a username on every registered origin.
+
+            Expected on a deliberately public relay. Otherwise it means the variable was lost in a
+            redeploy - set it in the deployment environment, not in the image.
+          tags:
+            -
+              tag: scope
+              value: security
+        -
+          uuid: 7915a8f6151976cfc36eec1876471ffe
+          expression: 'last(/Allclear push relay/allclear.eas.critical)=1 and last(/Allclear push relay/allclear.eas.groups)=0'
+          name: 'Allclear relay: Critical Alerts enabled but no host group qualifies'
+          priority: WARNING
+          description: |
+            APNS_CRITICAL is on but EAS_HOST_GROUPS is empty, so no event can ever meet both
+            conditions and every Disaster sends as Time Sensitive instead - which a silenced phone
+            will still suppress.
+
+            Nothing about this relay looks wrong otherwise, which is exactly why it needs a
+            trigger. Set EAS_HOST_GROUPS to the transmitter groups that carry EAS, or turn
+            APNS_CRITICAL off so the intent matches the configuration.
+          tags:
+            -
+              tag: scope
+              value: eas
+        -
+          uuid: f6befcec27ada5bf6eb882b9acfabd47
+          expression: 'last(/Allclear push relay/allclear.build.started_at,#1)<>last(/Allclear push relay/allclear.build.started_at,#2)'
+          name: 'Allclear relay: restarted'
+          priority: INFO
+          description: |
+            The process start time changed, so the relay restarted. Expected right after a deploy;
+            unexplained, it means the container is being killed and respawned - check memory
+            limits and the exit status.
+
+            Informational and self-closing on the next poll.
+          manual_close: 'YES'
+          tags:
+            -
+              tag: scope
+              value: build
+      valuemaps:
+        -
+          uuid: a2899e1e91372563b1228803c33356b9
+          name: 'Yes/No'
+          mappings:
+            -
+              value: '0'
+              newvalue: 'No'
+            -
+              value: '1'
+              newvalue: 'Yes'

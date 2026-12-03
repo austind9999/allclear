@@ -6,7 +6,7 @@
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createRequire } from 'node:module';
-import Fastify from 'fastify';
+import Fastify, { LogController } from 'fastify';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { RelayConfig } from './config.js';
 import { isEasCritical, parseHostGroups } from './eas.js';
@@ -66,7 +66,7 @@ function readVersion(): string {
 export interface AppOptions {
   config: Pick<
     RelayConfig,
-    'webhookSecret' | 'allowedZabbixServers' | 'allowHttpZabbix' | 'easHostGroups'
+    'webhookSecret' | 'allowedZabbixServers' | 'allowHttpZabbix' | 'easHostGroups' | 'apns'
   >;
   store: DeviceStore;
   verifier: SessionVerifier;
@@ -204,6 +204,18 @@ async function tooManyRequests(
 
 // ───────────────────────────── app ─────────────────────────────
 
+/**
+ * A ready-made logger, as opposed to a pino configuration object. Only an
+ * instance carries `child()`, which is what Fastify calls per request.
+ */
+function isLoggerInstance(logger: AppOptions['logger']): logger is FastifyBaseLogger {
+  return (
+    typeof logger === 'object' &&
+    logger !== null &&
+    typeof (logger as FastifyBaseLogger).child === 'function'
+  );
+}
+
 export function buildApp(options: AppOptions): FastifyInstance {
   const { config, store, verifier, senders } = options;
   const limiter = options.notifyLimiter ?? new TokenBucketLimiter(60, 60_000);
@@ -217,14 +229,26 @@ export function buildApp(options: AppOptions): FastifyInstance {
     sha: process.env.ALLCLEAR_BUILD_SHA?.trim() || null,
     startedAt: new Date().toISOString(),
   };
-  const app = Fastify({
-    logger: options.logger ?? false,
+  const serverOptions = {
     // Requests are logged by hand below with the route pattern, never the raw
     // URL, so DELETE /devices/<token> does not write the token to the log.
-    disableRequestLogging: true,
+    //
+    // The top-level `disableRequestLogging` option did the same thing and still
+    // works, but Fastify 5 deprecates it (FSTDEP023) and removes it in 6. The
+    // replacement takes a LogController instance, not a plain object.
+    logController: new LogController({ disableRequestLogging: true }),
     trustProxy: true,
     bodyLimit: 64 * 1024,
-  });
+  };
+
+  // Fastify takes a pino CONFIG object under `logger` and a ready-made logger
+  // under `loggerInstance`; handing an instance to `logger` throws
+  // "logger options only accepts a configuration object". server.ts passes a
+  // config object, tests pass an instance to capture the lines.
+  const logger = options.logger ?? false;
+  const app = isLoggerInstance(logger)
+    ? Fastify({ ...serverOptions, loggerInstance: logger })
+    : Fastify({ ...serverOptions, logger });
 
   const notifier = new Notifier({ store, senders, logger: app.log, dedupe: options.dedupe });
 
@@ -250,11 +274,26 @@ export function buildApp(options: AppOptions): FastifyInstance {
     count: config.allowedZabbixServers?.length ?? 0,
   };
 
+  // Whether anything can currently ring through a silenced phone. Both halves
+  // are needed - the APNS_CRITICAL entitlement flag AND at least one EAS host
+  // group - and neither was visible at runtime before, so answering it meant
+  // reading CapRover environment variables.
+  //
+  // `critical: true, groups: 0` is the misconfiguration worth a trigger: the
+  // entitlement is on, so nothing looks wrong, but no event can ever qualify
+  // and every Disaster goes out as Time Sensitive. Counts only, never the group
+  // names, for the same reason as `zabbixServers`.
+  const eas = {
+    critical: config.apns?.critical === true,
+    groups: config.easHostGroups.length,
+  };
+
   app.get('/healthz', async () => ({
     ok: true,
     apns: senders.ios !== undefined,
     fcm: senders.android !== undefined,
     zabbixServers,
+    eas,
     build,
   }));
 
