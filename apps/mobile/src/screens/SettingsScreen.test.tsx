@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { Session, Severity } from '@allclear/zabbix-client';
 import { serializeBoards } from '@/model';
@@ -123,7 +123,7 @@ function stubClipboardRead(text: string | null): void {
  * Stands in for the real store action: accepted JSON replaces `boards`, which
  * is how the screen tells an accepted import from a rejected one.
  */
-function acceptingImport(): ReturnType<typeof vi.fn> {
+function acceptingImport(): Mock<(json: string) => void> {
   return vi.fn((json: string) => {
     const board: Board = {
       id: `imported-${json.length}`,
