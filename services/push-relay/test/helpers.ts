@@ -7,6 +7,7 @@
  */
 import { buildApp } from '../src/app.js';
 import type { AppOptions } from '../src/app.js';
+import type { ApnsConfig } from '../src/config.js';
 import type { PushNotification, PushSender, SendOutcome, Senders } from '../src/senders/types.js';
 import { DeviceStore } from '../src/store.js';
 import type { Platform } from '../src/store.js';
@@ -87,6 +88,12 @@ export interface TestAppOptions {
   allowHttpZabbix?: boolean;
   /** Host groups whose Disaster problems may qualify as critical. Default: none. */
   easHostGroups?: string[];
+  /**
+   * APNS_CRITICAL, the Critical Alerts entitlement flag. Default: false, and
+   * `undefined` means no APNs block at all - which is what a relay with no
+   * signing key configured looks like.
+   */
+  apnsCritical?: boolean;
   /** Which platforms have a sender configured. Default: both. */
   platforms?: Platform[];
   sessions?: Record<string, VerifiedUser>;
@@ -97,6 +104,21 @@ export interface TestAppOptions {
   testLimiter?: AppOptions['testLimiter'];
   dedupe?: AppOptions['dedupe'];
   now?: () => Date;
+}
+
+/**
+ * A stand-in APNs block. Only `critical` is ever read by the app; the rest is
+ * invented so the shape typechecks without a signing key on disk.
+ */
+function apnsConfig(critical: boolean): ApnsConfig {
+  return {
+    keyPath: '/nonexistent/AuthKey_TEST.p8',
+    keyId: 'TESTKEYID1',
+    teamId: 'TESTTEAM01',
+    bundleId: 'com.example.allclear.test',
+    production: false,
+    critical,
+  };
 }
 
 export function makeApp(options: TestAppOptions = {}): TestApp {
@@ -118,6 +140,7 @@ export function makeApp(options: TestAppOptions = {}): TestApp {
       allowedZabbixServers: options.allowedZabbixServers ?? null,
       allowHttpZabbix: options.allowHttpZabbix ?? false,
       easHostGroups: options.easHostGroups ?? [],
+      apns: options.apnsCritical === undefined ? null : apnsConfig(options.apnsCritical),
     },
     store,
     verifier,

@@ -103,6 +103,11 @@ async function main(): Promise<void> {
       devices: store.size,
       storePath: config.storePath,
       allowedZabbixServers: config.allowedZabbixServers ?? 'any',
+      // Both halves of Critical Alerts, which /healthz also reports. Without
+      // these the boot log could not answer "can anything ring through a
+      // silenced phone right now?" either.
+      easCritical: config.apns?.critical ?? false,
+      easHostGroups: config.easHostGroups.length,
     },
     'allclear push relay starting',
   );

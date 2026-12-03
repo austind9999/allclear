@@ -6,6 +6,7 @@ Everything Zabbix needs to page Allclear users lives in this folder:
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `allclear-media-type.yaml`     | Importable **webhook media type** `Allclear push` (export format 6.0; imports on 6.0 LTS and every later release)                        |
 | `allclear-action.example.yaml` | Example **trigger action** `Allclear · notify on-call` with a 10-minute unacknowledged escalation, as an `action.create` request in YAML |
+| `allclear-relay-template.yaml` | Importable **template** `Allclear push relay` that polls the relay's own `/healthz` and alerts when pushes are dead - see section 6      |
 
 The relay the media type posts to is documented in [`../services/push-relay/README.md`](../services/push-relay/README.md).
 Every name below is invented (`zabbix.example.com`, `push.example.com`, `ada.dawson`); substitute your own.
@@ -168,7 +169,41 @@ sed "s/REPLACE_MEDIATYPEID/$MT/g; s/REPLACE_USRGRPID/$UG/g" allclear-action.exam
   the app depends on them. For a "Disaster only, escalate after 3 minutes" variant, clone the
   action with condition _Trigger severity equals Disaster_ and step 1 duration `180`.
 
-## 6. Troubleshooting
+## 6. Monitor the relay itself
+
+Sections 1–5 make Zabbix page a phone. Nothing so far makes Zabbix watch the thing doing the
+paging, and that is the one gap worth closing before people start relying on it: **if the relay
+dies, no push is sent and nothing says so.** The silence looks exactly like a quiet night.
+
+Import `allclear-relay-template.yaml` (_Data collection → Templates → Import_, tick _Create new_
+and _Update existing_ for Templates, Template groups and Value maps), then attach the template
+**Allclear push relay** to a host. It polls a URL, so the host needs no agent installed - a host
+named after the relay reads best. It reuses the `{$ALLCLEAR.RELAY_URL}` macro from section 2, so
+there is nothing else to configure.
+
+One HTTP agent item fetches `GET /healthz` once a minute; everything else is a dependent item off
+that single response, so the relay is polled once a minute in total.
+
+| Trigger                                             | Severity | What it means                                                                                                                      |
+| --------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Not answering `/healthz`                            | High     | Three polls in a row returned nothing usable. **No push from this Zabbix server is reaching anyone** until it clears.              |
+| APNs not configured                                 | High     | Answering 200, but the signing key did not load - every push to an iPhone is dropped. Usually an expired or missing `.p8`.         |
+| Zabbix server allowlist is not set                  | Average  | `ALLOWED_ZABBIX_SERVERS` is empty, so any server may register devices. Expected on a public relay, otherwise lost in a redeploy.   |
+| Critical Alerts enabled but no host group qualifies | Warning  | `APNS_CRITICAL=true` with an empty `EAS_HOST_GROUPS`: no event can qualify, so every Disaster silently goes out as Time Sensitive. |
+| Restarted                                           | Info     | The process start time changed. Expected after a deploy; unexplained, the container is being killed and respawned.                 |
+
+The middle three are the reason this template is worth importing at all: each one answers HTTP 200
+and looks perfectly healthy from outside while pushes are dead or quietly degraded.
+
+`/healthz` is unauthenticated and reports **counts, never names** - how many origins may register
+and how many EAS host groups are set, never which. Nothing secret is collected, so the item history
+is safe to keep and safe to put on a shared dashboard.
+
+> `{$ALLCLEAR.RELAY_URL}` must be the relay's **base** URL (`https://push.example.com`), as
+> section 2 specifies - the template appends `/healthz` itself. A value ending in `/notify` is
+> tolerated by the media type but will not work here.
+
+## 7. Troubleshooting
 
 | Symptom                                                                                     | Cause and fix                                                                                                                                                                                                                                                                                                                           |
 | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -472,12 +472,12 @@ server (`user.checkAuthentication`), and the Zabbix action decides who is notifi
 
 Routes:
 
-| Route                    | Purpose                                                                                                                                                                                                                |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /healthz`           | `{ ok, apns, fcm, zabbixServers, build }` - liveness, which platforms are enabled, whether an allowlist is configured (count only, never the origins), and the running version/commit                                  |
-| `POST /devices`          | app → relay: `{ deviceToken, platform, zabbixServer, sessionid }` → `200 { registered: true }`, `403` when the server is not allowed or the session does not verify, `429` above 10 registrations/min from one address |
-| `DELETE /devices/:token` | app → relay on sign-out → `204`                                                                                                                                                                                        |
-| `POST /notify`           | Zabbix → relay: webhook body plus header `x-allclear-secret` → `200 { sent, failed }`; `401` bad secret; `429` above 60 requests/min per secret, or above 20 unauthenticated attempts/min from one address             |
+| Route                    | Purpose                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /healthz`           | `{ ok, apns, fcm, zabbixServers, eas, build }` - liveness, which platforms are enabled, whether an allowlist is configured, whether Critical Alerts can currently fire (counts only, never the origins or group names), and the running version/commit. Poll it from Zabbix: [`../zabbix/allclear-relay-template.yaml`](../zabbix/allclear-relay-template.yaml) |
+| `POST /devices`          | app → relay: `{ deviceToken, platform, zabbixServer, sessionid }` → `200 { registered: true }`, `403` when the server is not allowed or the session does not verify, `429` above 10 registrations/min from one address                                                                                                                                          |
+| `DELETE /devices/:token` | app → relay on sign-out → `204`                                                                                                                                                                                                                                                                                                                                 |
+| `POST /notify`           | Zabbix → relay: webhook body plus header `x-allclear-secret` → `200 { sent, failed }`; `401` bad secret; `429` above 60 requests/min per secret, or above 20 unauthenticated attempts/min from one address                                                                                                                                                      |
 
 ### 4.1 Environment variables
 
@@ -631,7 +631,10 @@ so the trigger action is created in the frontend or through `action.create`; bot
 
 ```sh
 curl -s https://push.example.com/healthz
-# {"ok":true,"apns":true,"fcm":true}
+# {"ok":true,"apns":true,"fcm":false,
+#  "zabbixServers":{"restricted":true,"count":1},
+#  "eas":{"critical":true,"groups":2},
+#  "build":{"version":"0.1.0","sha":"862a706","startedAt":"..."}}
 
 # A notify with the wrong secret must be rejected:
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://push.example.com/notify \
