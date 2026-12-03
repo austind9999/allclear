@@ -14,9 +14,16 @@
 #   eas.critical = 1, groups = 0   the Critical Alerts entitlement is on but no event can qualify,
 #                                  so every Disaster quietly goes out as Time Sensitive
 #
-# Import: Data collection → Templates → Import (6.x / 7.x). Tick "Create new" and "Update existing"
-# for Templates, Template groups and Value maps. Then attach the template to any host - it polls a
-# URL, so the host needs no agent. A host named after the relay ("push.example.com") reads best.
+# Import: Data collection → Templates → Import. Tick "Create new" and "Update existing" for
+# Templates, Template groups and Value maps. Then ATTACH the template to a host - importing alone
+# collects nothing. It polls a URL, so the host needs no agent and no interface; a host named after
+# the relay ("push.example.com") reads best.
+#
+# Written to export format 6.0, which Zabbix reads forward - imported unchanged on 8.0, so there is
+# no need to bump the format.
+#
+# Collecting is not monitoring: the triggers below need a trigger action behind them, and that
+# action must NOT use the Allclear push media type. See README.md section 6.3.
 #
 # REQUIRES the global macro {$ALLCLEAR.RELAY_URL}, which the media type already uses. It must be
 # the relay's BASE url with no trailing slash and no /notify suffix, e.g. https://push.example.com

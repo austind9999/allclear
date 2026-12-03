@@ -175,14 +175,25 @@ Sections 1–5 make Zabbix page a phone. Nothing so far makes Zabbix watch the t
 paging, and that is the one gap worth closing before people start relying on it: **if the relay
 dies, no push is sent and nothing says so.** The silence looks exactly like a quiet night.
 
-Import `allclear-relay-template.yaml` (_Data collection → Templates → Import_, tick _Create new_
-and _Update existing_ for Templates, Template groups and Value maps), then attach the template
-**Allclear push relay** to a host. It polls a URL, so the host needs no agent installed - a host
-named after the relay reads best. It reuses the `{$ALLCLEAR.RELAY_URL}` macro from section 2, so
-there is nothing else to configure.
+### 6.1 Import and attach
+
+1. _Data collection → Templates → Import_. Tick _Create new_ and _Update existing_ for Templates,
+   Template groups and Value maps. The file is written to **export format 6.0**, which Zabbix reads
+   forward - verified by importing it unchanged on **8.0**, so there is no need to bump the format.
+2. **Attach `Allclear push relay` to a host.** Importing alone collects nothing; the template only
+   starts polling once a host carries it. Create a host named after the relay
+   (`push.example.com` reads best in alerts), set _Templates_ to **Allclear push relay**, and
+   leave the interface list **empty** - HTTP agent items do not use a host interface. Choose the
+   host group with 6.3 in mind.
+3. It reuses the `{$ALLCLEAR.RELAY_URL}` macro from section 2, so there is nothing else to set.
 
 One HTTP agent item fetches `GET /healthz` once a minute; everything else is a dependent item off
-that single response, so the relay is polled once a minute in total.
+that single response, so the relay is polled once a minute in total. Within about two minutes
+_Monitoring → Latest data_, filtered to the host, should show **11 items with values** and none
+unsupported. If `/healthz raw` is unsupported, its error text distinguishes a bad macro from a
+DNS, TLS or firewall problem between the Zabbix server and the relay.
+
+### 6.2 What it watches
 
 | Trigger                                             | Severity | What it means                                                                                                                      |
 | --------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -203,6 +214,33 @@ is safe to keep and safe to put on a shared dashboard.
 > section 2 specifies - the template appends `/healthz` itself. A value ending in `/notify` is
 > tolerated by the media type but will not work here.
 
+### 6.3 Send the alerts somewhere that is not the relay
+
+Collecting the items is not monitoring. A trigger that fires with no action behind it only colours
+_Monitoring → Problems_; something has to carry it to a person. That needs a trigger action, the
+same as section 5.2.
+
+**Do not route these through `Allclear push`.** The "not answering" trigger fires precisely when
+the relay cannot deliver a push, so paging through it is a smoke alarm wired to the thing that is
+on fire. The relay's own alerts must leave by a different road - **email**, Teams, SMS, or whatever
+second channel the team already reads. One deliberately boring email media type is enough; this
+host produces almost no events.
+
+Create a trigger action scoped to the relay host (by host group, or by the trigger tag
+`scope=availability`) with an operation that sends to you over that other media.
+
+**Then check the action you already have.** If `Allclear · notify on-call` matches on severity
+alone, with no host group condition, it will now also catch this host's two High triggers and try
+to page them through the relay. Either exclude the relay host from it, or put the host in a group
+that action does not cover - which is why 6.1 says to choose the group deliberately.
+
+Two smaller choices worth making on purpose:
+
+- The **Restarted** trigger is Info and fires once on every deploy. Leave `INFO` out of the
+  action's severity condition and it stays a dashboard breadcrumb instead of a page.
+- **Critical Alerts enabled but no host group qualifies** is a configuration mistake, not an
+  outage. It wants a daytime email, not a 3 a.m. one.
+
 ## 7. Troubleshooting
 
 | Symptom                                                                                     | Cause and fix                                                                                                                                                                                                                                                                                                                           |
@@ -220,6 +258,9 @@ is safe to keep and safe to put on a shared dashboard.
 | Step 2 fires although someone acknowledged                                                  | The acknowledgement happened after the step became due, or step 2 lacks the _Event is not acknowledged_ condition. Also check the frontend's _Acknowledge_ was ticked, not only a message added.                                                                                                                                        |
 | Nobody is paged during maintenance                                                          | Intended: _Pause operations for suppressed problems_. Untick it if you want pages during maintenance.                                                                                                                                                                                                                                   |
 | The app registers phones but shows `403 server_not_allowed` / `invalid_session`             | A relay-side setting (`ALLOWED_ZABBIX_SERVERS`, `ALLOW_HTTP_ZABBIX`) or an expired session; see the relay README.                                                                                                                                                                                                                       |
+| The relay template was imported but no items appear                                         | Importing a template collects nothing on its own. Attach **Allclear push relay** to a host (section 6.1); until a host carries it, nothing polls.                                                                                                                                                                                       |
+| Relay items collect, but a relay outage paged nobody                                        | The triggers have no action behind them. Section 6.3 - and send them by email or another channel, never through `Allclear push`, which is the thing that is down.                                                                                                                                                                       |
+| Only the two `eas` items are unsupported                                                    | The deployed relay predates the `eas` block on `/healthz`. Check `curl https://push.example.com/healthz`; if there is no `eas` key, redeploy the relay. Everything else keeps collecting meanwhile.                                                                                                                                     |
 
 Webhook log lines are written by `zabbix_server` at debug level 4 (`[ Allclear push ] POST ...`),
 and failures at level 3, so `DebugLevel=4` (or a runtime `zabbix_server -R log_level_increase=alerter`)
