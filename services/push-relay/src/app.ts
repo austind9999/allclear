@@ -271,6 +271,16 @@ export function buildApp(options: AppOptions): FastifyInstance {
     // works, but Fastify 5 deprecates it (FSTDEP023) and removes it in 6. The
     // replacement takes a LogController instance, not a plain object.
     logController: new LogController({ disableRequestLogging: true }),
+    // `severity` and `status` are accepted as either a string or a number,
+    // because Zabbix sends {EVENT.NSEVERITY} as a number while hand-written
+    // integrations send the name - and Uptime Kuma's heartbeat status is a
+    // number in one body shape and a string in the other. Ajv's strict mode
+    // warns about every union type at boot, three times over, which is noise
+    // on a log people are meant to read. Telling Ajv the unions are intended
+    // is the right fix; narrowing the schemas is NOT, because Ajv can strip a
+    // property it does not know about and the route would then silently
+    // ignore every beat.
+    ajv: { customOptions: { allowUnionTypes: true } },
     trustProxy: true,
     bodyLimit: 64 * 1024,
   };
