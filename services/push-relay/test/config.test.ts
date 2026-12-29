@@ -206,3 +206,53 @@ describe('parseBoolean', () => {
     expect(parseBoolean('sometimes', true)).toBeNull();
   });
 });
+
+describe('Uptime Kuma backstop config', () => {
+  it('is off by default', () => {
+    const { config } = load({});
+    expect(config).toMatchObject({
+      uptimeKumaSecret: null,
+      uptimeKumaEasMonitors: [],
+      uptimeKumaRecipients: [],
+    });
+  });
+
+  it('parses the two lists, trimming and de-duplicating', () => {
+    const { config } = load({
+      UPTIME_KUMA_SECRET: 'kuma-shared-secret',
+      UPTIME_KUMA_EAS_MONITORS: ' Transmitter A , Transmitter B ,,Transmitter A ',
+      UPTIME_KUMA_RECIPIENTS: 'ada, ben',
+    });
+    expect(config.uptimeKumaEasMonitors).toEqual(['Transmitter A', 'Transmitter B']);
+    expect(config.uptimeKumaRecipients).toEqual(['ada', 'ben']);
+  });
+
+  it('warns when the secret is set but no monitor can qualify', () => {
+    const { warnings } = load({ UPTIME_KUMA_SECRET: 'kuma-shared-secret' });
+    expect(warnings.some((w) => w.includes('UPTIME_KUMA_EAS_MONITORS is empty'))).toBe(true);
+  });
+
+  it('warns when monitors are listed but the route is disabled', () => {
+    const { warnings } = load({ UPTIME_KUMA_EAS_MONITORS: 'Transmitter A' });
+    expect(warnings.some((w) => w.includes('UPTIME_KUMA_SECRET is unset'))).toBe(true);
+  });
+
+  it('warns when nobody is configured to receive the alerts', () => {
+    const { warnings } = load({
+      UPTIME_KUMA_SECRET: 'kuma-shared-secret',
+      UPTIME_KUMA_EAS_MONITORS: 'Transmitter A',
+    });
+    expect(warnings.some((w) => w.includes('UPTIME_KUMA_RECIPIENTS is empty'))).toBe(true);
+  });
+
+  // The backstop exists to ring a muted phone; without the entitlement flag it
+  // can only manage Time Sensitive, which is worth saying out loud.
+  it('warns when the entitlement flag is off', () => {
+    const { warnings } = load({
+      UPTIME_KUMA_SECRET: 'kuma-shared-secret',
+      UPTIME_KUMA_EAS_MONITORS: 'Transmitter A',
+      UPTIME_KUMA_RECIPIENTS: 'ada',
+    });
+    expect(warnings.some((w) => w.includes('APNS_CRITICAL is false'))).toBe(true);
+  });
+});

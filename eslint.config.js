@@ -9,6 +9,10 @@ export default tseslint.config(
       '**/dist/**',
       '**/dev-dist/**',
       '**/coverage/**',
+      // Claude Code puts worktrees in .claude/worktrees/, i.e. inside the repo.
+      // Without this, linting the main checkout walks a whole second copy of
+      // the project - build output included - and fails on it.
+      '**/.claude/**',
       'apps/mobile/ios/**',
       'apps/mobile/android/**',
       '**/*.config.{js,ts}',

@@ -15,6 +15,13 @@ import type { NotifierOptions } from './notify.js';
 import { TokenBucketLimiter } from './rateLimit.js';
 import type { Senders } from './senders/types.js';
 import { parseSeverity, parseStatus } from './severity.js';
+import {
+  isEasMonitor,
+  kumaEventId,
+  parseKumaMessage,
+  parseKumaStatus,
+  parseMonitorName,
+} from './uptimeKuma.js';
 import type { DeviceStore, Platform } from './store.js';
 import { hashToken } from './store.js';
 import {
@@ -66,7 +73,14 @@ function readVersion(): string {
 export interface AppOptions {
   config: Pick<
     RelayConfig,
-    'webhookSecret' | 'allowedZabbixServers' | 'allowHttpZabbix' | 'easHostGroups' | 'apns'
+    | 'webhookSecret'
+    | 'allowedZabbixServers'
+    | 'allowHttpZabbix'
+    | 'easHostGroups'
+    | 'apns'
+    | 'uptimeKumaSecret'
+    | 'uptimeKumaEasMonitors'
+    | 'uptimeKumaRecipients'
   >;
   store: DeviceStore;
   verifier: SessionVerifier;
@@ -150,6 +164,25 @@ const notifySchema = {
       server: { type: 'string', maxLength: 2048 },
       boardHint: { type: 'string', maxLength: 256 },
       groups: { type: 'string', maxLength: 2048 },
+    },
+  },
+} as const;
+
+/**
+ * Deliberately loose. Uptime Kuma's payload differs between the built-in
+ * webhook and a custom body, and between releases, so the shape is validated in
+ * uptimeKuma.ts where a bad one can be answered precisely rather than with
+ * Fastify's generic 400. `additionalProperties` stays open for the same reason.
+ */
+const uptimeKumaSchema = {
+  body: {
+    type: 'object',
+    properties: {
+      monitor: { type: 'object' },
+      heartbeat: { type: 'object' },
+      monitorName: { type: 'string', maxLength: 512 },
+      status: { type: ['string', 'number'] },
+      msg: { type: 'string', maxLength: 4096 },
     },
   },
 } as const;
@@ -288,12 +321,24 @@ export function buildApp(options: AppOptions): FastifyInstance {
     groups: config.easHostGroups.length,
   };
 
+  /**
+   * Whether the Uptime Kuma backstop is armed. Counts rather than names: this
+   * endpoint is public enough to be polled by a monitor, and the monitor names
+   * are the EAS allowlist.
+   */
+  const uptimeKuma = {
+    enabled: config.uptimeKumaSecret !== null,
+    monitors: config.uptimeKumaEasMonitors.length,
+    recipients: config.uptimeKumaRecipients.length,
+  };
+
   app.get('/healthz', async () => ({
     ok: true,
     apns: senders.ios !== undefined,
     fcm: senders.android !== undefined,
     zabbixServers,
     eas,
+    uptimeKuma,
     build,
   }));
 
@@ -589,6 +634,115 @@ export function buildApp(options: AppOptions): FastifyInstance {
       return reply.code(200).send({ sent: result.sent, failed: result.failed });
     },
   );
+
+  /**
+   * The Uptime Kuma backstop. Registered only when UPTIME_KUMA_SECRET is set,
+   * so an unconfigured relay does not expose the route at all.
+   *
+   * Everything here fails closed. A monitor that is not on the allowlist, a
+   * beat that is neither up nor down, a body with no monitor name - each is
+   * accepted with 200 and sends nothing. 200 rather than 4xx is deliberate:
+   * Uptime Kuma retries on an error status, and these are not errors, they are
+   * traffic we meant to ignore.
+   */
+  const kumaSecret = config.uptimeKumaSecret;
+  if (kumaSecret !== null) {
+    const requireKumaSecret = async (
+      request: FastifyRequest,
+      reply: FastifyReply,
+    ): Promise<void> => {
+      const source = sourceKey(request);
+      const attempt = attemptLimiter.take(source);
+      if (!attempt.allowed) {
+        request.log.warn({ source }, 'uptime-kuma: too many attempts from this address');
+        await tooManyRequests(
+          reply,
+          attempt.retryAfterSeconds,
+          'Too many attempts; retry shortly.',
+        );
+        return;
+      }
+
+      const presented = headerValue(request.headers['x-allclear-secret']);
+      if (!secretsMatch(presented, kumaSecret)) {
+        request.log.warn('uptime-kuma: rejected, bad or missing x-allclear-secret');
+        await reply
+          .code(401)
+          .send({ error: 'unauthorized', message: 'x-allclear-secret header missing or wrong.' });
+        return;
+      }
+      attemptLimiter.refund(source);
+
+      const decision = limiter.take(hashToken(presented as string));
+      if (!decision.allowed) {
+        request.log.warn('uptime-kuma: rate limited');
+        await tooManyRequests(
+          reply,
+          decision.retryAfterSeconds,
+          'Too many notifications; retry shortly.',
+        );
+      }
+    };
+
+    app.post(
+      '/notify/uptime-kuma',
+      { schema: uptimeKumaSchema, onRequest: requireKumaSecret },
+      async (request, reply) => {
+        const body = request.body;
+
+        const monitor = parseMonitorName(body);
+        if (monitor === null) {
+          request.log.warn('uptime-kuma: no monitor name in the body, ignored');
+          return reply.code(200).send({ sent: 0, failed: 0, ignored: 'no_monitor_name' });
+        }
+
+        // The gate. A name in the body is an assertion by whoever holds the
+        // secret; this list is the relay's own, and it is the only thing that
+        // can grant Critical. See uptimeKuma.ts and eas.ts.
+        if (!isEasMonitor(monitor, config.uptimeKumaEasMonitors)) {
+          request.log.info({ monitor }, 'uptime-kuma: monitor not on the EAS allowlist, ignored');
+          return reply.code(200).send({ sent: 0, failed: 0, ignored: 'not_allowlisted' });
+        }
+
+        const status = parseKumaStatus(body);
+        if (status === null) {
+          request.log.info({ monitor }, 'uptime-kuma: beat is neither up nor down, ignored');
+          return reply.code(200).send({ sent: 0, failed: 0, ignored: 'not_up_or_down' });
+        }
+
+        const scope = config.allowedZabbixServers;
+        if (scope === null) {
+          request.log.warn(
+            'uptime-kuma: ALLOWED_ZABBIX_SERVERS is unset, so recipients match on every ' +
+              'registered origin. Set it to scope this path.',
+          );
+        }
+
+        // Disaster, always. The allowlist already decided this monitor matters
+        // enough to ring a muted phone, so there is no second severity to pick
+        // - and a recovery at Disaster still resolves to `active`, which is how
+        // good news stays quiet.
+        let sent = 0;
+        let failed = 0;
+        for (const recipient of config.uptimeKumaRecipients) {
+          const result = await notifier.dispatch({
+            eventid: kumaEventId(monitor),
+            hostname: monitor,
+            severity: 5,
+            status,
+            title: monitor,
+            body: parseKumaMessage(body),
+            recipient,
+            server: scope,
+            easCritical: true,
+          });
+          sent += result.sent;
+          failed += result.failed;
+        }
+        return reply.code(200).send({ sent, failed });
+      },
+    );
+  }
 
   // Buckets are per secret and per source address, so they have to be dropped
   // once they are idle or a long-running relay accumulates one entry per caller.

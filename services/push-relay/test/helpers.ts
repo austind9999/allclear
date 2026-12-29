@@ -94,6 +94,16 @@ export interface TestAppOptions {
    * signing key configured looks like.
    */
   apnsCritical?: boolean;
+  /**
+   * UPTIME_KUMA_SECRET. Default: null, which leaves POST /notify/uptime-kuma
+   * unregistered - the state a relay that was never configured for the backstop
+   * is in.
+   */
+  uptimeKumaSecret?: string | null;
+  /** Uptime Kuma monitor names that may ring a muted phone. Default: none. */
+  uptimeKumaEasMonitors?: string[];
+  /** Zabbix usernames an Uptime Kuma alert is delivered to. Default: none. */
+  uptimeKumaRecipients?: string[];
   /** Which platforms have a sender configured. Default: both. */
   platforms?: Platform[];
   sessions?: Record<string, VerifiedUser>;
@@ -140,6 +150,9 @@ export function makeApp(options: TestAppOptions = {}): TestApp {
       allowedZabbixServers: options.allowedZabbixServers ?? null,
       allowHttpZabbix: options.allowHttpZabbix ?? false,
       easHostGroups: options.easHostGroups ?? [],
+      uptimeKumaSecret: options.uptimeKumaSecret ?? null,
+      uptimeKumaEasMonitors: options.uptimeKumaEasMonitors ?? [],
+      uptimeKumaRecipients: options.uptimeKumaRecipients ?? [],
       apns: options.apnsCritical === undefined ? null : apnsConfig(options.apnsCritical),
     },
     store,

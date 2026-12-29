@@ -40,6 +40,25 @@ export interface RelayConfig {
    * APNS_CRITICAL entitlement flag together. See eas.ts.
    */
   easHostGroups: string[];
+  /**
+   * Shared secret Uptime Kuma sends in `x-allclear-secret` on
+   * POST /notify/uptime-kuma. Null disables that route outright - the backstop
+   * is off unless it was deliberately configured. Deliberately NOT the same
+   * secret as `webhookSecret`: two senders, two secrets, so losing one does not
+   * hand over the other.
+   */
+  uptimeKumaSecret: string | null;
+  /**
+   * Uptime Kuma monitor names whose down-beats may ring through a silenced
+   * phone. Empty means none may. See uptimeKuma.ts.
+   */
+  uptimeKumaEasMonitors: string[];
+  /**
+   * Zabbix usernames an Uptime Kuma alert is delivered to. Uptime Kuma has no
+   * idea who anyone is, so unlike the Zabbix webhook there is no recipient in
+   * the payload to honour - the relay has to be told.
+   */
+  uptimeKumaRecipients: string[];
   allowHttpZabbix: boolean;
   storePath: string;
   logLevel: LogLevel;
@@ -122,7 +141,8 @@ function parseBool(env: Env, name: string, fallback: boolean, problems: string[]
 }
 
 /** Comma-separated group names, exactly as they are spelled in Zabbix. */
-function parseEasHostGroups(value: string | undefined): string[] {
+/** Comma-separated names: trimmed, de-duplicated, empties dropped. Both allowlists use this. */
+function parseNameList(value: string | undefined): string[] {
   if (value === undefined) return [];
   const groups: string[] = [];
   for (const raw of value.split(',')) {
@@ -237,7 +257,11 @@ export function loadConfig(env: Env = process.env): LoadedConfig {
     problems,
   );
 
-  const easHostGroups = parseEasHostGroups(read(env, 'EAS_HOST_GROUPS'));
+  const easHostGroups = parseNameList(read(env, 'EAS_HOST_GROUPS'));
+
+  const uptimeKumaSecret = read(env, 'UPTIME_KUMA_SECRET') ?? null;
+  const uptimeKumaEasMonitors = parseNameList(read(env, 'UPTIME_KUMA_EAS_MONITORS'));
+  const uptimeKumaRecipients = parseNameList(read(env, 'UPTIME_KUMA_RECIPIENTS'));
 
   const storePath = read(env, 'STORE_PATH') ?? './data/devices.json';
 
@@ -274,6 +298,27 @@ export function loadConfig(env: Env = process.env): LoadedConfig {
     );
   }
 
+  if (uptimeKumaSecret !== null && uptimeKumaEasMonitors.length === 0) {
+    warnings.push(
+      'UPTIME_KUMA_SECRET is set but UPTIME_KUMA_EAS_MONITORS is empty, so no Uptime Kuma alert can reach a device. Set it to the monitor names that watch EAS transmitters.',
+    );
+  }
+  if (uptimeKumaSecret === null && uptimeKumaEasMonitors.length > 0) {
+    warnings.push(
+      `UPTIME_KUMA_EAS_MONITORS lists ${uptimeKumaEasMonitors.length} monitor(s) but UPTIME_KUMA_SECRET is unset, so POST /notify/uptime-kuma is disabled and none of them can reach a device.`,
+    );
+  }
+  if (uptimeKumaSecret !== null && uptimeKumaRecipients.length === 0) {
+    warnings.push(
+      'UPTIME_KUMA_SECRET is set but UPTIME_KUMA_RECIPIENTS is empty. An Uptime Kuma alert carries no recipient, so with nobody listed every alert is accepted and delivered to no one.',
+    );
+  }
+  if (uptimeKumaSecret !== null && !apns?.critical) {
+    warnings.push(
+      'UPTIME_KUMA_SECRET is set but APNS_CRITICAL is false, so Uptime Kuma alerts send as Time Sensitive rather than ringing a muted phone - which is most of the reason this path exists.',
+    );
+  }
+
   if (allowHttpZabbix) {
     warnings.push(
       'ALLOW_HTTP_ZABBIX=true: session ids will be sent to Zabbix servers over plain http. Only use this on a trusted network.',
@@ -289,6 +334,9 @@ export function loadConfig(env: Env = process.env): LoadedConfig {
       webhookSecret: webhookSecret as string,
       allowedZabbixServers,
       easHostGroups,
+      uptimeKumaSecret,
+      uptimeKumaEasMonitors,
+      uptimeKumaRecipients,
       allowHttpZabbix,
       storePath,
       logLevel,
