@@ -267,6 +267,19 @@ trade-off is spelled out in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#divergences-from-the-handoff) and
 [`services/push-relay/README.md`](services/push-relay/README.md#42-silent-pushes-and-the-delivery-trade-off).
 
+**When Zabbix itself is the outage.** Everything above begins at Zabbix, and the relay's own health
+is watched _from_ Zabbix - so the one failure this chain cannot report is Zabbix being down. An
+optional second source closes that gap: [Uptime Kuma](https://github.com/louislam/uptime-kuma),
+running somewhere else entirely, posts to `POST /notify/uptime-kuma` and the relay delivers to the
+devices already registered under that Zabbix identity. It is deliberately **not** a second
+general-purpose alert source. A monitor reaches a phone only by being named in one of two
+allowlists held in the relay's environment: `UPTIME_KUMA_EAS_MONITORS`, whose down-beats may ring
+through a silenced phone, and `UPTIME_KUMA_MONITORS`, which pierces a Focus mode and stops there.
+Anything on neither list is accepted and dropped. Both fail closed, and neither can be widened from
+inside the app - which is the condition Apple granted the Critical Alerts entitlement on. Setup is
+in
+[`services/push-relay/README.md`](services/push-relay/README.md#12-the-uptime-kuma-backstop).
+
 Deploying the relay (Docker, env vars, APNs key, FCM service account) is in
 [`docs/DEPLOY.md`](docs/DEPLOY.md#the-push-relay); importing the media type and the example action
 with its 10-minute escalation step is in [`docs/ZABBIX.md`](docs/ZABBIX.md#push-media-type-and-action).
