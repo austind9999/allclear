@@ -45,3 +45,6 @@ apps/mobile/android/.idea/
 
 # The real private-data vocabulary. Never committed; see the .example file.
 config/private-terms.txt
+
+# Claude Code worktrees: a full second checkout living inside this one.
+.claude/worktrees/

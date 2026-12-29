@@ -40,6 +40,32 @@ export interface RelayConfig {
    * APNS_CRITICAL entitlement flag together. See eas.ts.
    */
   easHostGroups: string[];
+  /**
+   * Shared secret Uptime Kuma sends in `x-allclear-secret` on
+   * POST /notify/uptime-kuma. Null disables that route outright - the backstop
+   * is off unless it was deliberately configured. Deliberately NOT the same
+   * secret as `webhookSecret`: two senders, two secrets, so losing one does not
+   * hand over the other.
+   */
+  uptimeKumaSecret: string | null;
+  /**
+   * Uptime Kuma monitor names whose down-beats may ring through a silenced
+   * phone. Empty means none may. See uptimeKuma.ts.
+   */
+  uptimeKumaEasMonitors: string[];
+  /**
+   * Uptime Kuma monitor names delivered through Allclear WITHOUT `easCritical`:
+   * Time Sensitive, so they pierce a Focus mode but never the mute switch. The
+   * tier for monitors that should reach a phone promptly and have no claim on
+   * the Emergency Alert System entitlement.
+   */
+  uptimeKumaMonitors: string[];
+  /**
+   * Zabbix usernames an Uptime Kuma alert is delivered to. Uptime Kuma has no
+   * idea who anyone is, so unlike the Zabbix webhook there is no recipient in
+   * the payload to honour - the relay has to be told.
+   */
+  uptimeKumaRecipients: string[];
   allowHttpZabbix: boolean;
   storePath: string;
   logLevel: LogLevel;
@@ -122,7 +148,8 @@ function parseBool(env: Env, name: string, fallback: boolean, problems: string[]
 }
 
 /** Comma-separated group names, exactly as they are spelled in Zabbix. */
-function parseEasHostGroups(value: string | undefined): string[] {
+/** Comma-separated names: trimmed, de-duplicated, empties dropped. Both allowlists use this. */
+function parseNameList(value: string | undefined): string[] {
   if (value === undefined) return [];
   const groups: string[] = [];
   for (const raw of value.split(',')) {
@@ -237,7 +264,17 @@ export function loadConfig(env: Env = process.env): LoadedConfig {
     problems,
   );
 
-  const easHostGroups = parseEasHostGroups(read(env, 'EAS_HOST_GROUPS'));
+  const easHostGroups = parseNameList(read(env, 'EAS_HOST_GROUPS'));
+
+  const uptimeKumaSecret = read(env, 'UPTIME_KUMA_SECRET') ?? null;
+  if (uptimeKumaSecret !== null && uptimeKumaSecret.length < MIN_SECRET_LENGTH) {
+    problems.push(
+      `UPTIME_KUMA_SECRET must be at least ${MIN_SECRET_LENGTH} characters (got ${uptimeKumaSecret.length}). It guards a path that can ring through a silenced phone; generate one with \`openssl rand -hex 32\`.`,
+    );
+  }
+  const uptimeKumaEasMonitors = parseNameList(read(env, 'UPTIME_KUMA_EAS_MONITORS'));
+  const uptimeKumaMonitors = parseNameList(read(env, 'UPTIME_KUMA_MONITORS'));
+  const uptimeKumaRecipients = parseNameList(read(env, 'UPTIME_KUMA_RECIPIENTS'));
 
   const storePath = read(env, 'STORE_PATH') ?? './data/devices.json';
 
@@ -274,6 +311,35 @@ export function loadConfig(env: Env = process.env): LoadedConfig {
     );
   }
 
+  const uptimeKumaListed = uptimeKumaEasMonitors.length + uptimeKumaMonitors.length;
+  if (uptimeKumaSecret !== null && uptimeKumaListed === 0) {
+    warnings.push(
+      'UPTIME_KUMA_SECRET is set but both UPTIME_KUMA_EAS_MONITORS and UPTIME_KUMA_MONITORS are empty, so no Uptime Kuma alert can reach a device.',
+    );
+  }
+  if (uptimeKumaSecret === null && uptimeKumaListed > 0) {
+    warnings.push(
+      `UPTIME_KUMA_EAS_MONITORS/UPTIME_KUMA_MONITORS list ${uptimeKumaListed} monitor(s) but UPTIME_KUMA_SECRET is unset, so POST /notify/uptime-kuma is disabled and none of them can reach a device.`,
+    );
+  }
+  for (const name of uptimeKumaMonitors) {
+    if (uptimeKumaEasMonitors.some((e) => e.trim().toLowerCase() === name.trim().toLowerCase())) {
+      warnings.push(
+        `"${name}" is on both UPTIME_KUMA_EAS_MONITORS and UPTIME_KUMA_MONITORS. EAS wins, so it can ring through a silenced phone; remove it from one list to say which you meant.`,
+      );
+    }
+  }
+  if (uptimeKumaSecret !== null && uptimeKumaRecipients.length === 0) {
+    warnings.push(
+      'UPTIME_KUMA_SECRET is set but UPTIME_KUMA_RECIPIENTS is empty. An Uptime Kuma alert carries no recipient, so with nobody listed every alert is accepted and delivered to no one.',
+    );
+  }
+  if (uptimeKumaSecret !== null && uptimeKumaEasMonitors.length > 0 && !apns?.critical) {
+    warnings.push(
+      'UPTIME_KUMA_SECRET is set but APNS_CRITICAL is false, so Uptime Kuma alerts send as Time Sensitive rather than ringing a muted phone - which is most of the reason this path exists.',
+    );
+  }
+
   if (allowHttpZabbix) {
     warnings.push(
       'ALLOW_HTTP_ZABBIX=true: session ids will be sent to Zabbix servers over plain http. Only use this on a trusted network.',
@@ -289,6 +355,10 @@ export function loadConfig(env: Env = process.env): LoadedConfig {
       webhookSecret: webhookSecret as string,
       allowedZabbixServers,
       easHostGroups,
+      uptimeKumaSecret,
+      uptimeKumaEasMonitors,
+      uptimeKumaMonitors,
+      uptimeKumaRecipients,
       allowHttpZabbix,
       storePath,
       logLevel,

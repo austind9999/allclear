@@ -206,3 +206,107 @@ describe('parseBoolean', () => {
     expect(parseBoolean('sometimes', true)).toBeNull();
   });
 });
+
+describe('Uptime Kuma backstop config', () => {
+  it('is off by default', () => {
+    const { config } = load({});
+    expect(config).toMatchObject({
+      uptimeKumaSecret: null,
+      uptimeKumaEasMonitors: [],
+      uptimeKumaMonitors: [],
+      uptimeKumaRecipients: [],
+    });
+  });
+
+  it('parses the two lists, trimming and de-duplicating', () => {
+    const { config } = load({
+      UPTIME_KUMA_SECRET: 'kuma-shared-secret',
+      UPTIME_KUMA_EAS_MONITORS: ' Transmitter A , Transmitter B ,,Transmitter A ',
+      UPTIME_KUMA_RECIPIENTS: 'ada, ben',
+    });
+    expect(config.uptimeKumaEasMonitors).toEqual(['Transmitter A', 'Transmitter B']);
+    expect(config.uptimeKumaRecipients).toEqual(['ada', 'ben']);
+  });
+
+  // Same rule as ALLCLEAR_WEBHOOK_SECRET: this one guards a path that can ring
+  // through a silenced phone, so it has no business being weaker.
+  it('rejects a short secret', () => {
+    const problems = problemsOf({
+      ALLCLEAR_WEBHOOK_SECRET: SECRET,
+      UPTIME_KUMA_SECRET: 'short',
+    });
+    expect(problems.some((x) => /UPTIME_KUMA_SECRET must be at least 16 characters/.test(x))).toBe(
+      true,
+    );
+  });
+
+  it('warns when the secret is set but both lists are empty', () => {
+    const { warnings } = load({ UPTIME_KUMA_SECRET: 'kuma-shared-secret' });
+    expect(warnings.some((w) => w.includes('are empty'))).toBe(true);
+  });
+
+  it('does not warn about an empty EAS list when the non-critical list has entries', () => {
+    const { warnings } = load({
+      UPTIME_KUMA_SECRET: 'kuma-shared-secret',
+      UPTIME_KUMA_MONITORS: 'Office printer',
+      UPTIME_KUMA_RECIPIENTS: 'ada',
+    });
+    expect(warnings.some((w) => w.includes('are empty'))).toBe(false);
+  });
+
+  // The non-critical list must not quietly need the entitlement flag.
+  it('only ties APNS_CRITICAL to the EAS list', () => {
+    const standardOnly = load({
+      UPTIME_KUMA_SECRET: 'kuma-shared-secret',
+      UPTIME_KUMA_MONITORS: 'Office printer',
+      UPTIME_KUMA_RECIPIENTS: 'ada',
+    });
+    expect(standardOnly.warnings.some((w) => w.includes('APNS_CRITICAL is false'))).toBe(false);
+
+    const withEas = load({
+      UPTIME_KUMA_SECRET: 'kuma-shared-secret',
+      UPTIME_KUMA_EAS_MONITORS: 'Transmitter A',
+      UPTIME_KUMA_RECIPIENTS: 'ada',
+    });
+    expect(withEas.warnings.some((w) => w.includes('APNS_CRITICAL is false'))).toBe(true);
+  });
+
+  it('warns when a name sits on both lists, because EAS silently wins', () => {
+    const { warnings } = load({
+      UPTIME_KUMA_SECRET: 'kuma-shared-secret',
+      UPTIME_KUMA_EAS_MONITORS: 'Transmitter A',
+      UPTIME_KUMA_MONITORS: ' transmitter a ',
+      UPTIME_KUMA_RECIPIENTS: 'ada',
+    });
+    expect(warnings.some((w) => w.includes('on both'))).toBe(true);
+  });
+
+  it('warns when monitors are listed but the route is disabled', () => {
+    for (const env of [
+      { UPTIME_KUMA_EAS_MONITORS: 'Transmitter A' },
+      { UPTIME_KUMA_MONITORS: 'Office printer' },
+    ]) {
+      const { warnings } = load(env);
+      expect(warnings.some((w) => w.includes('UPTIME_KUMA_SECRET is unset'))).toBe(true);
+    }
+  });
+
+  it('warns when nobody is configured to receive the alerts', () => {
+    const { warnings } = load({
+      UPTIME_KUMA_SECRET: 'kuma-shared-secret',
+      UPTIME_KUMA_EAS_MONITORS: 'Transmitter A',
+    });
+    expect(warnings.some((w) => w.includes('UPTIME_KUMA_RECIPIENTS is empty'))).toBe(true);
+  });
+
+  // The backstop exists to ring a muted phone; without the entitlement flag it
+  // can only manage Time Sensitive, which is worth saying out loud.
+  it('warns when the entitlement flag is off', () => {
+    const { warnings } = load({
+      UPTIME_KUMA_SECRET: 'kuma-shared-secret',
+      UPTIME_KUMA_EAS_MONITORS: 'Transmitter A',
+      UPTIME_KUMA_RECIPIENTS: 'ada',
+    });
+    expect(warnings.some((w) => w.includes('APNS_CRITICAL is false'))).toBe(true);
+  });
+});
