@@ -228,14 +228,26 @@ xcrun altool --upload-app -f /tmp/export/App.ipa -t ios \
 
 ### Version and build numbers
 
-The scheme is **version `1.0.N`, build `N`** - one number, written in two
-places in `project.pbxproj`, both configurations:
+Up to 1.0.28 the scheme was **version `1.0.N`, build `N`** - one number doing
+both jobs. **That ended at 1.1.0 (build 29).** A minor version has no patch
+number for the build to mirror, so from here the two are independent:
 
-    MARKETING_VERSION = 1.0.8;
-    CURRENT_PROJECT_VERSION = 8;
+- **Marketing version** moves as the change deserves. 1.1.0 covered Capacitor 9,
+  the SwiftUI boot path, an iOS 16 minimum and the rewritten tap-to-top.
+- **Build number** is now only what App Store Connect requires: a counter that
+  must increase. It never resets and will not match a version component again.
 
-and mirrored in `apps/mobile/src/config.ts` (`APP_VERSION`), which the Settings
-footer shows. Bump all three together before archiving.
+Both live in `project.pbxproj` twice over - once per configuration - and the
+marketing version is mirrored in `apps/mobile/src/config.ts` (`APP_VERSION`),
+which the Settings footer shows:
+
+    MARKETING_VERSION = 1.1.0;        (x2)
+    CURRENT_PROJECT_VERSION = 29;     (x2)
+    APP_VERSION = '1.1.0';            (config.ts)
+
+Bump all five together before archiving. Nothing checks that they agree:
+`APP_VERSION` is display-only and its test imports the constant rather than a
+literal, so a mismatch ships silently and the Settings footer quietly lies.
 
 `ExportOptions.plist` sets `manageAppVersionAndBuildNumber` to `false`, so what
 is in source is exactly what ships. It used to be left at Xcode's default, which
