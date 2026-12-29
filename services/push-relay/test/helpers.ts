@@ -102,6 +102,8 @@ export interface TestAppOptions {
   uptimeKumaSecret?: string | null;
   /** Uptime Kuma monitor names that may ring a muted phone. Default: none. */
   uptimeKumaEasMonitors?: string[];
+  /** Uptime Kuma monitor names delivered without easCritical. Default: none. */
+  uptimeKumaMonitors?: string[];
   /** Zabbix usernames an Uptime Kuma alert is delivered to. Default: none. */
   uptimeKumaRecipients?: string[];
   /** Which platforms have a sender configured. Default: both. */
@@ -152,6 +154,7 @@ export function makeApp(options: TestAppOptions = {}): TestApp {
       easHostGroups: options.easHostGroups ?? [],
       uptimeKumaSecret: options.uptimeKumaSecret ?? null,
       uptimeKumaEasMonitors: options.uptimeKumaEasMonitors ?? [],
+      uptimeKumaMonitors: options.uptimeKumaMonitors ?? [],
       uptimeKumaRecipients: options.uptimeKumaRecipients ?? [],
       apns: options.apnsCritical === undefined ? null : apnsConfig(options.apnsCritical),
     },

@@ -108,6 +108,14 @@ async function main(): Promise<void> {
       // silenced phone right now?" either.
       easCritical: config.apns?.critical ?? false,
       easHostGroups: config.easHostGroups.length,
+      // Names, not a count, and deliberately unlike /healthz. A typo in a
+      // monitor name fails closed and silently, so the boot log is the only
+      // place an operator can check what the relay actually thinks it is
+      // watching. Logs are operator-only; /healthz is polled, which is why
+      // that one reports counts instead.
+      uptimeKumaEnabled: config.uptimeKumaSecret !== null,
+      uptimeKumaEasMonitors: config.uptimeKumaEasMonitors,
+      uptimeKumaRecipients: config.uptimeKumaRecipients.length,
     },
     'allclear push relay starting',
   );

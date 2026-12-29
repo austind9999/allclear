@@ -176,7 +176,7 @@ describe('GET /healthz uptimeKuma block', () => {
     const res = await t.app.inject({ method: 'GET', url: '/healthz' });
 
     expect(res.json()).toMatchObject({
-      uptimeKuma: { enabled: false, monitors: 0, recipients: 0 },
+      uptimeKuma: { enabled: false, easMonitors: 0, standardMonitors: 0, recipients: 0 },
     });
   });
 
@@ -188,7 +188,42 @@ describe('GET /healthz uptimeKuma block', () => {
       uptimeKuma: unknown;
     };
 
-    expect(body.uptimeKuma).toEqual({ enabled: true, monitors: 1, recipients: 1 });
+    expect(body.uptimeKuma).toEqual({
+      enabled: true,
+      easMonitors: 1,
+      standardMonitors: 0,
+      recipients: 1,
+    });
     expect(JSON.stringify(body)).not.toContain(MONITOR);
+  });
+});
+
+describe('the non-critical tier', () => {
+  const STANDARD = 'Office printer';
+
+  it('delivers a listed monitor without easCritical, so it cannot ring a muted phone', async () => {
+    const t = await armed({ uptimeKumaMonitors: [STANDARD] });
+    const res = await kuma(t, { monitor: { name: STANDARD }, heartbeat: { status: 0 } });
+
+    expect(res.json()).toMatchObject({ sent: 1 });
+    const sent = t.ios.calls[0]?.notification;
+    expect(sent).toMatchObject({ severity: 5, status: 'PROBLEM' });
+    expect(sent?.easCritical).toBeUndefined();
+  });
+
+  it('still carries easCritical for a monitor on the EAS list', async () => {
+    const t = await armed({ uptimeKumaMonitors: [STANDARD] });
+    await kuma(t, down);
+
+    expect(t.ios.calls[0]?.notification).toMatchObject({ easCritical: true });
+  });
+
+  // The second list widens what is delivered, never what is critical.
+  it('leaves a monitor on neither list ignored', async () => {
+    const t = await armed({ uptimeKumaMonitors: [STANDARD] });
+    const res = await kuma(t, { monitor: { name: 'Unlisted' }, heartbeat: { status: 0 } });
+
+    expect(res.json()).toMatchObject({ ignored: 'not_allowlisted' });
+    expect(t.ios.calls).toHaveLength(0);
   });
 });

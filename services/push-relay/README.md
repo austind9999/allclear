@@ -266,6 +266,7 @@ one list. `.env.example` in this folder is a commented template.
 | `EAS_HOST_GROUPS`          | no          | _(empty: nothing qualifies)_    | Comma-separated Zabbix host groups whose Disaster problems may be critical - the transmitter groups carrying EAS. Whole names, case-insensitive. Empty qualifies nothing, so every Disaster stays Time Sensitive.                                                                                                              |
 | `UPTIME_KUMA_SECRET`       | no          | _(empty: route disabled)_       | Shared secret Uptime Kuma sends in `x-allclear-secret` on `POST /notify/uptime-kuma`. Unset leaves the route unregistered entirely. Deliberately **not** the same value as `ALLCLEAR_WEBHOOK_SECRET`: two senders, two secrets. Section 12.                                                                                    |
 | `UPTIME_KUMA_EAS_MONITORS` | no          | _(empty: nothing qualifies)_    | Comma-separated Uptime Kuma **monitor names** whose down-beats may ring a muted phone. Whole names, case-insensitive. Empty qualifies nothing, so no Uptime Kuma alert reaches a device at all.                                                                                                                                |
+| `UPTIME_KUMA_MONITORS`     | no          | _(empty: nothing qualifies)_    | Comma-separated Uptime Kuma **monitor names** delivered through Allclear **without** `easCritical`: Time Sensitive, so they pierce a Focus mode but never the mute switch. The tier for monitors that must reach a phone promptly and have no claim on the EAS entitlement.                                                    |
 | `UPTIME_KUMA_RECIPIENTS`   | no          | _(empty: nobody is notified)_   | Comma-separated Zabbix usernames an Uptime Kuma alert is delivered to. Uptime Kuma carries no recipient of its own, so the relay has to be told.                                                                                                                                                                               |
 | `FCM_SERVICE_ACCOUNT_PATH` | for Android | -                               | Path to the Firebase service account JSON                                                                                                                                                                                                                                                                                      |
 
@@ -617,20 +618,53 @@ Every alert above starts at Zabbix, and the relay's own health is watched _from_
 failure this chain cannot report is Zabbix being down. `POST /notify/uptime-kuma` exists for that
 case and nothing else.
 
-It is not a second general-purpose alert source. Only monitors named in `UPTIME_KUMA_EAS_MONITORS`
-reach a device; everything else is accepted with 200 and dropped. There are two independent gates
-and both fail closed:
+It is not a second general-purpose alert source. A monitor reaches a device only by being named in
+one of two allowlists, and anything on neither is accepted with 200 and dropped:
+
+| List                       | Sends                              | Reaches                                            |
+| -------------------------- | ---------------------------------- | -------------------------------------------------- |
+| `UPTIME_KUMA_EAS_MONITORS` | Disaster **with** `easCritical`    | Rings through a Focus mode **and the mute switch** |
+| `UPTIME_KUMA_MONITORS`     | Disaster **without** `easCritical` | Pierces a Focus mode, never the mute switch        |
+
+A name on both lands in the EAS tier - the second list widens what is _delivered_, never what is
+_critical_ - and the relay warns at start-up so you can say which you meant. There are two
+independent gates and both fail closed:
 
 1. **Uptime Kuma decides what to send.** Assign its webhook notification only to the monitors that
    matter, so nothing else is even transmitted.
-2. **The relay decides what qualifies.** `isEasMonitor()` matches whole names against
-   `UPTIME_KUMA_EAS_MONITORS`, case-insensitively, never as a substring - so
+2. **The relay decides what qualifies.** `classifyMonitor()` matches whole names against the two
+   lists, case-insensitively, never as a substring - so
    `Transmitter A - decommissioned` cannot inherit Critical from `Transmitter A`.
 
 The second gate is the one that matters. Section 5 records why Apple refused the entitlement twice:
 the gate has to be one the app cannot widen. A monitor name in a webhook body is an assertion by
 whoever holds the secret, so it can never be the thing that grants Critical - the relay's own list
 is.
+
+### What belongs on the EAS allowlist
+
+`UPTIME_KUMA_EAS_MONITORS` is not a list of important things. Everything on it sends at Disaster
+with `easCritical`, which means it may ring through a silenced phone on an entitlement Apple refused
+twice before granting. The test for an entry is not "does this matter?" - plenty of things matter -
+but **"is this a link in the chain by which EAS reaches air?"**
+
+That test admits more than transmitters. The live example: `VPN | Global Protect (Palo Alto)` is on
+the list, and a firewall looks like scope creep until you know that the Palo Alto carries the path
+by which Asterisk receives EAS calls. When it froze, EAS calls could not arrive. That is an EAS
+outage wearing a networking costume, and it qualifies.
+
+Which is the reason for this subsection. The entitlement is defensible only while every entry can be
+explained, and a monitor's name rarely explains itself - nothing in
+`VPN | Global Protect (Palo Alto)` says "EAS". **When you add an entry, record the dependency here**,
+in one line, so the reasoning outlives whoever knew it:
+
+| Monitor | Why it is in the EAS chain  |
+| ------- | --------------------------- |
+| `VPN    | Global Protect (Palo Alto)` | Carries the path by which Asterisk receives EAS calls; froze completely on 2026-12-28 and EAS calls could not be received. |
+
+An entry you cannot write that line for belongs in `UPTIME_KUMA_MONITORS`, which reaches a phone
+just as promptly but cannot override a mute switch, or in Uptime Kuma's own notification channels.
+Use one of those rather than widening this list.
 
 ### Setting it up in Uptime Kuma
 
@@ -645,10 +679,13 @@ The built-in webhook body (`monitor.name` + `heartbeat.status`) works as-is. If 
 depend on Uptime Kuma's shape across upgrades, use its custom-body option and send
 `{"monitorName": "...", "status": 0, "msg": "..."}` instead - both are accepted.
 
-An allowlisted monitor going **down** sends at Disaster, which is what reaches Critical when
-`APNS_CRITICAL=true`. Its recovery sends at Disaster too, and resolves to `active` - good news stays
+A monitor on the EAS list going **down** sends at Disaster with `easCritical`, which is what reaches
+Critical when `APNS_CRITICAL=true`; one on `UPTIME_KUMA_MONITORS` sends the same Disaster without it
+and stops at Time Sensitive. Its recovery sends at Disaster too, and resolves to `active` - good news stays
 quiet. Pending and maintenance beats are ignored. Repeated down-beats for one monitor dedupe inside
 the usual minute, so a retrying Uptime Kuma rings a phone once rather than once per beat.
 
 Confirm it is armed after deploying with `GET /healthz`, which reports
-`uptimeKuma: { enabled, monitors, recipients }` - counts only, never the monitor names.
+`uptimeKuma: { enabled, easMonitors, standardMonitors, recipients }` - counts only, never the
+monitor names. The start-up log _does_ print the names, because a typo fails closed and silently and
+logs are operator-only; `/healthz` is polled, which is why that one does not.

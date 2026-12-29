@@ -104,20 +104,44 @@ export function parseKumaStatus(body: unknown): EventStatus | null {
 const fold = (name: string): string => name.trim().toLowerCase();
 
 /**
- * True when this monitor is one the relay was configured to treat as EAS.
+ * True when `name` appears in `list`.
  *
  * Exact names, not substrings, for the same reason isEasCritical uses exact
  * names: "Transmitter A - decommissioned" must not qualify because
  * "Transmitter A" is configured. Widening the match is how a restriction stops
  * being one.
  *
- * An empty list means nothing qualifies, so a relay that was never configured
- * for this sends no Uptime Kuma pushes at all rather than all of them.
+ * An empty list matches nothing, so a relay that was never configured for this
+ * sends no Uptime Kuma pushes at all rather than all of them.
  */
-export function isEasMonitor(name: string, easMonitors: readonly string[]): boolean {
-  if (easMonitors.length === 0) return false;
-  const wanted = new Set(easMonitors.map(fold));
+export function isListedMonitor(name: string, list: readonly string[]): boolean {
+  if (list.length === 0) return false;
+  const wanted = new Set(list.map(fold));
   return wanted.has(fold(name));
+}
+
+/**
+ * Which of the two allowlists a monitor is on, or null for neither.
+ *
+ * `eas` sends with `easCritical`, so it may ring through a silenced phone.
+ * `standard` sends at the same severity WITHOUT it, so it pierces Focus modes
+ * and stops there - the tier for things that should reach a phone promptly but
+ * have no claim on the Emergency Alert System entitlement.
+ *
+ * EAS wins when a name is somehow on both. A name on neither returns null and
+ * is ignored, which is the unchanged default: adding a second list widens what
+ * the relay will deliver, never what it will treat as critical.
+ */
+export type MonitorTier = 'eas' | 'standard';
+
+export function classifyMonitor(
+  name: string,
+  easMonitors: readonly string[],
+  monitors: readonly string[],
+): MonitorTier | null {
+  if (isListedMonitor(name, easMonitors)) return 'eas';
+  if (isListedMonitor(name, monitors)) return 'standard';
+  return null;
 }
 
 /**

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isEasMonitor,
+  classifyMonitor,
+  isListedMonitor,
   kumaEventId,
   parseKumaMessage,
   parseKumaStatus,
@@ -59,28 +60,28 @@ describe('parseKumaStatus', () => {
   });
 });
 
-describe('isEasMonitor', () => {
+describe('isListedMonitor', () => {
   const allow = ['Transmitter A', 'Transmitter B'];
 
   it('matches a configured name', () => {
-    expect(isEasMonitor('Transmitter A', allow)).toBe(true);
+    expect(isListedMonitor('Transmitter A', allow)).toBe(true);
   });
 
   it('ignores case and surrounding whitespace', () => {
-    expect(isEasMonitor('  transmitter a  ', allow)).toBe(true);
-    expect(isEasMonitor('TRANSMITTER B', allow)).toBe(true);
+    expect(isListedMonitor('  transmitter a  ', allow)).toBe(true);
+    expect(isListedMonitor('TRANSMITTER B', allow)).toBe(true);
   });
 
   // The whole point of the gate: widening the match is how a restriction stops
   // being one. A decommissioned transmitter must not inherit Critical.
   it('does not match on a substring in either direction', () => {
-    expect(isEasMonitor('Transmitter A - decommissioned', allow)).toBe(false);
-    expect(isEasMonitor('Transmitter', allow)).toBe(false);
-    expect(isEasMonitor('Backup Transmitter A', allow)).toBe(false);
+    expect(isListedMonitor('Transmitter A - decommissioned', allow)).toBe(false);
+    expect(isListedMonitor('Transmitter', allow)).toBe(false);
+    expect(isListedMonitor('Backup Transmitter A', allow)).toBe(false);
   });
 
   it('fails closed on an empty allowlist', () => {
-    expect(isEasMonitor('Transmitter A', [])).toBe(false);
+    expect(isListedMonitor('Transmitter A', [])).toBe(false);
   });
 });
 
@@ -101,5 +102,33 @@ describe('parseKumaMessage', () => {
     );
     expect(parseKumaMessage({})).toBe('');
     expect(parseKumaMessage(null)).toBe('');
+  });
+});
+
+describe('classifyMonitor', () => {
+  const eas = ['VPN | Global Protect (Palo Alto)'];
+  const standard = ['Office printer'];
+
+  it('puts a name on the EAS list in the eas tier', () => {
+    expect(classifyMonitor('VPN | Global Protect (Palo Alto)', eas, standard)).toBe('eas');
+  });
+
+  it('puts a name on the second list in the standard tier', () => {
+    expect(classifyMonitor('Office printer', eas, standard)).toBe('standard');
+  });
+
+  it('is null for a name on neither, which is the unchanged default', () => {
+    expect(classifyMonitor('Something else', eas, standard)).toBeNull();
+    expect(classifyMonitor('Office printer', [], [])).toBeNull();
+  });
+
+  // Adding a second list must never be able to downgrade something that was
+  // already allowed to ring a muted phone.
+  it('lets EAS win when a name is on both lists', () => {
+    expect(classifyMonitor('Shared', ['Shared'], ['Shared'])).toBe('eas');
+  });
+
+  it('matches the second list on whole names too', () => {
+    expect(classifyMonitor('Office printer - spare', eas, standard)).toBeNull();
   });
 });

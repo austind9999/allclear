@@ -64,6 +64,7 @@ function appWith(lines: Line[]) {
       easHostGroups: [],
       uptimeKumaSecret: null,
       uptimeKumaEasMonitors: [],
+      uptimeKumaMonitors: [],
       uptimeKumaRecipients: [],
       apns: null,
     },

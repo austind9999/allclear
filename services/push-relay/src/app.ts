@@ -16,7 +16,7 @@ import { TokenBucketLimiter } from './rateLimit.js';
 import type { Senders } from './senders/types.js';
 import { parseSeverity, parseStatus } from './severity.js';
 import {
-  isEasMonitor,
+  classifyMonitor,
   kumaEventId,
   parseKumaMessage,
   parseKumaStatus,
@@ -80,6 +80,7 @@ export interface AppOptions {
     | 'apns'
     | 'uptimeKumaSecret'
     | 'uptimeKumaEasMonitors'
+    | 'uptimeKumaMonitors'
     | 'uptimeKumaRecipients'
   >;
   store: DeviceStore;
@@ -328,7 +329,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
    */
   const uptimeKuma = {
     enabled: config.uptimeKumaSecret !== null,
-    monitors: config.uptimeKumaEasMonitors.length,
+    easMonitors: config.uptimeKumaEasMonitors.length,
+    standardMonitors: config.uptimeKumaMonitors.length,
     recipients: config.uptimeKumaRecipients.length,
   };
 
@@ -697,10 +699,15 @@ export function buildApp(options: AppOptions): FastifyInstance {
         }
 
         // The gate. A name in the body is an assertion by whoever holds the
-        // secret; this list is the relay's own, and it is the only thing that
-        // can grant Critical. See uptimeKuma.ts and eas.ts.
-        if (!isEasMonitor(monitor, config.uptimeKumaEasMonitors)) {
-          request.log.info({ monitor }, 'uptime-kuma: monitor not on the EAS allowlist, ignored');
+        // secret; these lists are the relay's own, and the EAS one is the only
+        // thing that can grant Critical. See uptimeKuma.ts and eas.ts.
+        const tier = classifyMonitor(
+          monitor,
+          config.uptimeKumaEasMonitors,
+          config.uptimeKumaMonitors,
+        );
+        if (tier === null) {
+          request.log.info({ monitor }, 'uptime-kuma: monitor on neither allowlist, ignored');
           return reply.code(200).send({ sent: 0, failed: 0, ignored: 'not_allowlisted' });
         }
 
@@ -718,10 +725,10 @@ export function buildApp(options: AppOptions): FastifyInstance {
           );
         }
 
-        // Disaster, always. The allowlist already decided this monitor matters
-        // enough to ring a muted phone, so there is no second severity to pick
-        // - and a recovery at Disaster still resolves to `active`, which is how
-        // good news stays quiet.
+        // Disaster either way. The tier decides how loud that is allowed to
+        // get: `eas` carries easCritical and may ring through the mute switch,
+        // `standard` does not and stops at Time Sensitive. A recovery resolves
+        // to `active` in both cases, which is how good news stays quiet.
         let sent = 0;
         let failed = 0;
         for (const recipient of config.uptimeKumaRecipients) {
@@ -734,7 +741,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
             body: parseKumaMessage(body),
             recipient,
             server: scope,
-            easCritical: true,
+            ...(tier === 'eas' ? { easCritical: true } : {}),
           });
           sent += result.sent;
           failed += result.failed;
