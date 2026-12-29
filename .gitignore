@@ -48,3 +48,7 @@ config/private-terms.txt
 
 # Claude Code worktrees: a full second checkout living inside this one.
 .claude/worktrees/
+
+# Written by `cap sync`: links into node_modules, so broken on any fresh
+# checkout and never valid to commit.
+apps/mobile/ios/App/CapApp-SPM/symlinks/

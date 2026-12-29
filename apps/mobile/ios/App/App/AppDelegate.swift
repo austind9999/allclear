@@ -2,122 +2,14 @@ import UIKit
 import Capacitor
 import UserNotifications
 
-/// Makes tapping the iOS status bar return the list to the top.
+/// The app delegate, reached through `@UIApplicationDelegateAdaptor` in
+/// `App.swift` rather than `@UIApplicationMain`.
 ///
-/// `scrollsToTop` is the only route, and that is a measured conclusion rather
-/// than a preference. iOS does not deliver touches under the status bar to the
-/// app at all: a tap recognizer on the root view, with `cancelsTouchesInView`
-/// off, logs nothing for a tap at y=46 and fires normally at y=50 on a device
-/// reporting `statusBarFrame.height == 47`. The system's own window takes that
-/// strip exactly, which is why Apple exposes the gesture as a scroll view
-/// property and nothing else.
-///
-/// So iOS finds the frontmost `UIScrollView` offering `scrollsToTop` and asks
-/// its delegate. Here that would be the WebView's own scroll view, which never
-/// scrolls - the page is pinned and a `div` does the scrolling - so the gesture
-/// lands on a view that cannot act on it and the web layer is never told.
-///
-/// This parks a tiny scroll view in front of it to be the one iOS asks about,
-/// and forwards the call to JavaScript. Three details decide whether that
-/// works, and the build that shipped without them did nothing:
-///
-///   - It must be the *only* candidate, so the WebView's is switched off.
-///     Two candidates and iOS scrolls neither.
-///   - It must be able to scroll: content taller than bounds, parked below the
-///     top. A zero-sized view with no content is not a candidate at all.
-///   - It must stay able to scroll, so the delegate returns `false` and leaves
-///     the offset where it is. Returning `true` scrolls it to the top once and
-///     it is never asked again.
-///
-/// None of this is testable before release. The Simulator does not deliver the
-/// gesture - verified with a single visible, genuinely scrollable candidate
-/// parked at offset 1500, which `scrollViewShouldScrollToTop` was never called
-/// for. A phone is the only test.
-///
-/// Earlier attempts, for anyone tempted to repeat them: 1.0.19 listened for a
-/// `statusTap` window event believing Capacitor dispatches one (it does not -
-/// the string is absent from the framework binary), and 1.0.20/1.0.21 used a
-/// catcher that was zero-sized, empty and non-interactive, failing every rule
-/// above.
-final class ScrollToTopViewController: CAPBridgeViewController, UIScrollViewDelegate {
-    /// Spans the whole status bar strip, and must keep doing so - see
-    /// `viewDidLayoutSubviews`. It is fully transparent, so it is never seen.
-    ///
-    /// It was 1pt square until 1.0.24, and on a real phone that reported
-    /// `taps=0` with the catcher as the *only* candidate in the window: iOS
-    /// had an eligible scroll view and still never asked it. The explanation
-    /// that fits is that the search is positional - iOS looks for the scroll
-    /// view under the point that was tapped - so a 1pt view in the corner was
-    /// never under anyone's finger. Covering the strip satisfies that reading
-    /// and the plain "frontmost candidate" reading at the same time.
-    ///
-    /// Covering the strip costs nothing, because iOS does not deliver touches
-    /// there to the app at all (measured: nothing arrives at y=46, everything
-    /// arrives at y=50, against a 47pt bar). So this intercepts no touch the
-    /// web layer would otherwise have received.
-    private let statusBarTapCatcher = UIScrollView()
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-
-        // Leave exactly one candidate in the window.
-        webView?.scrollView.scrollsToTop = false
-
-        statusBarTapCatcher.backgroundColor = .clear
-        statusBarTapCatcher.showsVerticalScrollIndicator = false
-        // Without this iOS adds the safe area as a content inset, and the
-        // offset set below lands at the *adjusted* top instead of below it -
-        // measured as offset.y == -37 against a 47pt inset, which is the one
-        // state that makes a scroll view ineligible for the gesture.
-        statusBarTapCatcher.contentInsetAdjustmentBehavior = .never
-        statusBarTapCatcher.scrollsToTop = true
-        statusBarTapCatcher.delegate = self
-        view.addSubview(statusBarTapCatcher)
-        layOutTapCatcher()
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        layOutTapCatcher()
-    }
-
-    /// Keeps the catcher covering the status bar strip, in front, and parked
-    /// just below its own top.
-    ///
-    /// Re-run on every layout pass because all three can come undone: the
-    /// strip changes width on rotation, Capacitor adds its own subviews after
-    /// `viewDidLoad`, and a scroll view that has been scrolled to its top is
-    /// no longer a candidate for the gesture.
-    private func layOutTapCatcher() {
-        let height = max(statusBarHeight(), 20)
-        statusBarTapCatcher.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: height)
-        statusBarTapCatcher.contentSize = CGSize(width: view.bounds.width, height: height + 100)
-        // Cheap, and the catcher is only the sole candidate for as long as this
-        // holds: two candidates and iOS scrolls neither.
-        webView?.scrollView.scrollsToTop = false
-        if statusBarTapCatcher.contentOffset.y < 1 {
-            statusBarTapCatcher.contentOffset = CGPoint(x: 0, y: 10)
-        }
-        view.bringSubviewToFront(statusBarTapCatcher)
-    }
-
-    private func statusBarHeight() -> CGFloat {
-        let reported = view.window?.windowScene?.statusBarManager?.statusBarFrame.height ?? 0
-        return reported > 0 ? reported : view.safeAreaInsets.top
-    }
-
-    func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
-        webView?.evaluateJavaScript("window.dispatchEvent(new Event('statusTap'))")
-        // The web layer does the scrolling. Say no, so this view stays off its
-        // own top and remains a candidate for the next tap.
-        return false
-    }
-}
-
-@UIApplicationMain
-class AppDelegate: UIResponder, UIApplicationDelegate {
-
-    var window: UIWindow?
+/// Capacitor 9 boots from a SwiftUI `App` struct, so this no longer owns the
+/// window or the root view controller - `CapacitorView` does. What it still
+/// owns is the part UIKit will hand to nobody else: the notification
+/// authorization request and the APNs device token callbacks.
+class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         requestNotificationAuthorization()
@@ -143,6 +35,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     /// already answered is not re-prompted, and iOS will not extend an existing
     /// grant, so an install predating this has to be deleted and reinstalled
     /// for Critical Alerts to become available to it.
+    ///
+    /// Critical Alerts was granted by Apple on 2026-11-20 at the third request,
+    /// on a rule the relay enforces (see App.entitlements). Dropping
+    /// `.criticalAlert` from the options below silently un-ships that grant.
     private func requestNotificationAuthorization() {
         UNUserNotificationCenter.current()
             .requestAuthorization(options: [.alert, .badge, .sound, .criticalAlert]) { _, _ in }
@@ -176,6 +72,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     // ever arrives, the plugin's "registration" event never fires and the app
     // silently never enrols with the relay - so every alert is lost with no
     // visible symptom. See the @capacitor/push-notifications README, iOS setup.
+    //
+    // Moving to the SwiftUI App struct does not change this: the adaptor is
+    // still a real UIApplicationDelegate and these are still the only methods
+    // APNs calls.
 
     func application(_ application: UIApplication,
                      didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
@@ -187,14 +87,5 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFailToRegisterForRemoteNotificationsWithError error: Error) {
         NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications,
                                         object: error)
-    }
-
-    func application(_ application: UIApplication,
-                     configurationForConnecting connectingSceneSession: UISceneSession,
-                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        let config = UISceneConfiguration(name: "Default Configuration",
-                                          sessionRole: connectingSceneSession.role)
-        config.delegateClass = SceneDelegate.self
-        return config
     }
 }
