@@ -293,6 +293,123 @@ zabbix_export:
           tags:
             - tag: component
               value: eas
+        - uuid: 2b5266eb330043c1a6ad27db1edefa8f
+          name: 'Allclear relay: Uptime Kuma backstop armed'
+          type: DEPENDENT
+          delay: '0'
+          key: allclear.uptimekuma.enabled
+          history: 7d
+          value_type: UNSIGNED
+          description: |
+            Whether UPTIME_KUMA_SECRET is set. When it is not, POST /notify/uptime-kuma is not
+            registered at all and Uptime Kuma cannot reach a phone through this relay.
+
+            There is deliberately no trigger on this being 0: a relay that never wanted the
+            backstop would alert forever. If yours is meant to be armed and you want to be told
+            when it stops being, add a trigger on
+            last(...)=0 and change(...)<0, which fires only on the transition.
+          valuemap:
+            name: 'Yes/No'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.uptimeKuma.enabled'
+            - type: BOOL_TO_DECIMAL
+              parameters:
+                - ''
+          master_item:
+            key: allclear.healthz
+          tags:
+            - tag: component
+              value: uptime-kuma
+          triggers:
+            - uuid: 2a41ec1a17254fbba97cb11da443f1e7
+              expression: 'last(/Allclear push relay/allclear.uptimekuma.enabled)=1 and last(/Allclear push relay/allclear.uptimekuma.eas)=0 and last(/Allclear push relay/allclear.uptimekuma.standard)=0'
+              name: 'Allclear relay: Uptime Kuma armed but no monitor can reach a device'
+              priority: WARNING
+              description: |
+                The backstop is configured and accepting webhooks, but both allowlists are empty,
+                so every alert Uptime Kuma sends is answered 200 and dropped.
+
+                This looks completely healthy from outside - the route exists and returns success -
+                which is why it needs a trigger. Set UPTIME_KUMA_EAS_MONITORS, or
+                UPTIME_KUMA_MONITORS for monitors that must not ring a silenced phone.
+              tags:
+                - tag: scope
+                  value: uptime-kuma
+            - uuid: c7c9b85bf4db468b90c9565b66a879bd
+              expression: 'last(/Allclear push relay/allclear.uptimekuma.enabled)=1 and last(/Allclear push relay/allclear.uptimekuma.recipients)=0'
+              name: 'Allclear relay: Uptime Kuma armed but nobody receives'
+              priority: WARNING
+              description: |
+                UPTIME_KUMA_RECIPIENTS is empty. An Uptime Kuma alert carries no recipient of its
+                own, so with nobody listed every alert is accepted, matched against the allowlist,
+                and delivered to no one.
+
+                Set it to the Zabbix usernames who should be woken.
+              tags:
+                - tag: scope
+                  value: uptime-kuma
+        - uuid: 4584b0557df041488ae05e8068cc028c
+          name: 'Allclear relay: Uptime Kuma EAS monitors'
+          type: DEPENDENT
+          delay: '0'
+          key: allclear.uptimekuma.eas
+          history: 7d
+          value_type: UNSIGNED
+          description: |
+            How many Uptime Kuma monitors may ring through a silenced phone
+            (UPTIME_KUMA_EAS_MONITORS). The relay reports the count, never the names - the names
+            are the allowlist. The boot log prints them, because logs are operator-only and this
+            endpoint is not.
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.uptimeKuma.easMonitors'
+          master_item:
+            key: allclear.healthz
+          tags:
+            - tag: component
+              value: uptime-kuma
+        - uuid: 5ebb3099ac81439da963cf3cb8ccf166
+          name: 'Allclear relay: Uptime Kuma standard monitors'
+          type: DEPENDENT
+          delay: '0'
+          key: allclear.uptimekuma.standard
+          history: 7d
+          value_type: UNSIGNED
+          description: |
+            How many Uptime Kuma monitors are delivered WITHOUT easCritical
+            (UPTIME_KUMA_MONITORS): Time Sensitive, so they pierce a Focus mode but never the mute
+            switch.
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.uptimeKuma.standardMonitors'
+          master_item:
+            key: allclear.healthz
+          tags:
+            - tag: component
+              value: uptime-kuma
+        - uuid: efb3962bb1dd4557906b025cf34f9749
+          name: 'Allclear relay: Uptime Kuma recipients'
+          type: DEPENDENT
+          delay: '0'
+          key: allclear.uptimekuma.recipients
+          history: 7d
+          value_type: UNSIGNED
+          description: |
+            How many Zabbix usernames an Uptime Kuma alert is delivered to (UPTIME_KUMA_RECIPIENTS).
+            0 with the backstop armed means every alert is accepted and reaches nobody.
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.uptimeKuma.recipients'
+          master_item:
+            key: allclear.healthz
+          tags:
+            - tag: component
+              value: uptime-kuma
         - uuid: bf81dbb38aab41d78aab9a5485960a36
           name: 'Allclear relay: version'
           type: DEPENDENT

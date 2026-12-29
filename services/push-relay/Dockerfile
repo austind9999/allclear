@@ -12,7 +12,11 @@
 # pinned dependency list). Runtime is a non-root `node` user with /data as the
 # device-store volume.
 
-ARG NODE_IMAGE=node:22-alpine
+# Kept in step with the workspace's `engines` and with .github/workflows/ci.yml.
+# This package declares engines of its own too, so a future drift between the
+# image and the toolchain shows up as a pnpm warning in the build log rather
+# than silently running production on a different major.
+ARG NODE_IMAGE=node:24-alpine
 ARG PNPM_VERSION=9.15.9
 
 # ───────────── base: node + pnpm via corepack ─────────────

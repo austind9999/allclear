@@ -189,7 +189,7 @@ dies, no push is sent and nothing says so.** The silence looks exactly like a qu
 
 One HTTP agent item fetches `GET /healthz` once a minute; everything else is a dependent item off
 that single response, so the relay is polled once a minute in total. Within about two minutes
-_Monitoring → Latest data_, filtered to the host, should show **11 items with values** and none
+_Monitoring → Latest data_, filtered to the host, should show **15 items with values** and none
 unsupported. If `/healthz raw` is unsupported, its error text distinguishes a bad macro from a
 DNS, TLS or firewall problem between the Zabbix server and the relay.
 
@@ -201,9 +201,11 @@ DNS, TLS or firewall problem between the Zabbix server and the relay.
 | APNs not configured                                 | High     | Answering 200, but the signing key did not load - every push to an iPhone is dropped. Usually an expired or missing `.p8`.         |
 | Zabbix server allowlist is not set                  | Average  | `ALLOWED_ZABBIX_SERVERS` is empty, so any server may register devices. Expected on a public relay, otherwise lost in a redeploy.   |
 | Critical Alerts enabled but no host group qualifies | Warning  | `APNS_CRITICAL=true` with an empty `EAS_HOST_GROUPS`: no event can qualify, so every Disaster silently goes out as Time Sensitive. |
+| Uptime Kuma armed but no monitor can reach a device | Warning  | `UPTIME_KUMA_SECRET` is set but both allowlists are empty, so every Uptime Kuma alert is answered 200 and dropped.                 |
+| Uptime Kuma armed but nobody receives               | Warning  | `UPTIME_KUMA_RECIPIENTS` is empty. Alerts are accepted, matched, and delivered to no one.                                          |
 | Restarted                                           | Info     | The process start time changed. Expected after a deploy; unexplained, the container is being killed and respawned.                 |
 
-The middle three are the reason this template is worth importing at all: each one answers HTTP 200
+The middle five are the reason this template is worth importing at all: each one answers HTTP 200
 and looks perfectly healthy from outside while pushes are dead or quietly degraded.
 
 `/healthz` is unauthenticated and reports **counts, never names** - how many origins may register
@@ -265,3 +267,13 @@ Two smaller choices worth making on purpose:
 Webhook log lines are written by `zabbix_server` at debug level 4 (`[ Allclear push ] POST ...`),
 and failures at level 3, so `DebugLevel=4` (or a runtime `zabbix_server -R log_level_increase=alerter`)
 shows exactly what was sent - minus the secret, which is never logged.
+
+### A limit worth knowing about the Uptime Kuma triggers
+
+The two Uptime Kuma triggers catch configuration drift - an environment variable lost in a redeploy -
+while Zabbix is healthy, which is genuinely worth having. What they cannot catch is the case the
+backstop exists for: if Zabbix is down, nothing here polls `/healthz` and nothing evaluates them.
+
+Watching the backstop from the system it backs up has the same circular problem as 6.3. If you want
+coverage that survives a Zabbix outage, point Uptime Kuma itself at the relay's `/healthz` with a
+keyword check on `"enabled":true`, and route that alert through a channel that is not Allclear.
