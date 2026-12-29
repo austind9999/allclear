@@ -57,10 +57,12 @@ describe('the Zabbix template matches what /healthz actually returns', () => {
     const paths = templatePaths();
     // A regex that silently matched nothing would make every assertion below
     // vacuously pass, so pin the count and a couple of known entries.
-    expect(paths.length).toBe(10);
+    expect(paths.length).toBe(14);
     expect(paths).toContain('$.apns');
     expect(paths).toContain('$.eas.critical');
     expect(paths).toContain('$.zabbixServers.restricted');
+    expect(paths).toContain('$.uptimeKuma.enabled');
+    expect(paths).toContain('$.uptimeKuma.easMonitors');
   });
 
   it('resolves every one of them against a real response', async () => {
