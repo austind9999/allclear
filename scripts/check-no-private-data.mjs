@@ -29,7 +29,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import console from 'node:console';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -69,7 +69,15 @@ function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     if (SKIP_DIRS.has(name)) continue;
     const full = join(dir, name);
-    if (statSync(full).isDirectory()) walk(full, out);
+    // lstat, not stat, and skip symlinks outright. `cap sync` writes
+    // CapApp-SPM/symlinks/* pointing into gitignored node_modules, so stat()
+    // throws ENOENT on any checkout that has not installed - which is how this
+    // scan took CI down. Following links is wrong here anyway: a link's target
+    // is either already inside this tree, or outside it and none of our
+    // business to read.
+    const st = lstatSync(full);
+    if (st.isSymbolicLink()) continue;
+    if (st.isDirectory()) walk(full, out);
     else out.push(full);
   }
   return out;
