@@ -115,6 +115,7 @@ async function main(): Promise<void> {
       // that one reports counts instead.
       uptimeKumaEnabled: config.uptimeKumaSecret !== null,
       uptimeKumaEasMonitors: config.uptimeKumaEasMonitors,
+      uptimeKumaMonitors: config.uptimeKumaMonitors,
       uptimeKumaRecipients: config.uptimeKumaRecipients.length,
     },
     'allclear push relay starting',
