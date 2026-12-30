@@ -144,6 +144,7 @@ export interface FakeClient extends ZabbixClient {
   getHistory: ReturnType<typeof vi.fn<ZabbixClient['getHistory']>>;
   getTrends: ReturnType<typeof vi.fn<ZabbixClient['getTrends']>>;
   getEvents: ReturnType<typeof vi.fn<ZabbixClient['getEvents']>>;
+  getEventsByIds: ReturnType<typeof vi.fn<ZabbixClient['getEventsByIds']>>;
   getUsers: ReturnType<typeof vi.fn<ZabbixClient['getUsers']>>;
   getMaintenances: ReturnType<typeof vi.fn<ZabbixClient['getMaintenances']>>;
   acknowledge: ReturnType<typeof vi.fn<ZabbixClient['acknowledge']>>;
@@ -218,6 +219,7 @@ export function fakeClient(o: FakeClientOptions = {}): FakeClient {
     getHistory: vi.fn(async () => []),
     getTrends: vi.fn(async () => []),
     getEvents: vi.fn(async () => []),
+    getEventsByIds: vi.fn(async () => []),
     getUsers: vi.fn(async () => data.users),
     getMaintenances: vi.fn(async (ids: string[]) =>
       ids.length === 0 ? [] : data.maintenances.filter((m) => ids.includes(m.maintenanceid)),

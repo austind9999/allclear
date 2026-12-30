@@ -620,3 +620,38 @@ describe('demo transport: synthesis agrees with the problems', () => {
     expect(await names('kxyz-site-rtr')).not.toEqual(expect.arrayContaining(['Ports up']));
   });
 });
+
+describe('demo transport: a resolved event from yesterday', () => {
+  // Fixture 100905 exists so the on-demand fetch path can be exercised for
+  // real. Its offsets are deliberately more than 24 h, which is what
+  // guarantees it falls before start-of-today whatever the hour.
+  const startOfToday = (): number => {
+    const d = new Date(NOW * 1000);
+    d.setHours(0, 0, 0, 0);
+    return Math.floor(d.getTime() / 1000);
+  };
+
+  it('is NOT in the timeline, which only asks from start of today', async () => {
+    const { client } = await signedIn();
+    const today = await client.getEvents(startOfToday());
+    expect(today.some((e) => e.eventid === '100905')).toBe(false);
+    // Sanity: the same call does return a same-day resolved event, so the
+    // absence above is the time window and not a broken query.
+    expect(today.some((e) => e.eventid === '100901')).toBe(true);
+  });
+
+  it('IS found by getEventsByIds, with its recovery and resolution time', async () => {
+    const { client } = await signedIn();
+    const events = await client.getEventsByIds(['100905']);
+
+    const problem = events.find((e) => e.eventid === '100905');
+    expect(problem?.kind).toBe('problem');
+    expect(problem?.name).toBe('STL receiver lost lock');
+    expect(problem?.severity).toBe(5);
+
+    // The r_eventid follow-up is what makes the resolution time knowable.
+    const recovery = events.find((e) => e.kind === 'recovery');
+    expect(recovery?.problemEventid).toBe('100905');
+    expect(problem && recovery && recovery.clock - problem.clock).toBe(10_800);
+  });
+});

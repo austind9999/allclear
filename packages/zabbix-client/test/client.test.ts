@@ -859,3 +859,63 @@ describe('links', () => {
     );
   });
 });
+
+describe('getEventsByIds', () => {
+  const PROBLEM = {
+    eventid: '100',
+    source: '0',
+    object: '0',
+    objectid: '55',
+    clock: '1800000000',
+    ns: '0',
+    value: '1',
+    acknowledged: '0',
+    severity: '4',
+    name: 'KXYZ transmitter off air',
+    r_eventid: '101',
+    hosts: [{ hostid: '1', host: 'kxyz-tx', name: 'KXYZ TX' }],
+    acknowledges: [],
+  };
+  const RECOVERY = { ...PROBLEM, eventid: '101', value: '0', clock: '1800003600', r_eventid: '0' };
+
+  it('follows r_eventid so the recovery - and the resolution time - come back', async () => {
+    const { client, transport } = await loggedIn('7.0.9', {
+      results: {
+        'event.get': (params: unknown) => {
+          const ids = (params as { eventids: string[] }).eventids;
+          if (ids.includes('100')) return [PROBLEM];
+          if (ids.includes('101')) return [RECOVERY];
+          return [];
+        },
+      },
+    });
+
+    const events = await client.getEventsByIds(['100']);
+
+    // Two calls: the asked-for event, then the recovery it names.
+    expect(transport.of('event.get')).toHaveLength(2);
+    expect(transport.of('event.get')[1]?.body.params).toMatchObject({ eventids: ['101'] });
+
+    // linkRecoveryEvents points the recovery back at the problem, which is what
+    // lets a caller work out when it ended.
+    const recovery = events.find((e) => e.kind === 'recovery');
+    expect(recovery?.problemEventid).toBe('100');
+    expect(recovery?.clock).toBe(1_800_003_600);
+  });
+
+  it('makes no second call when the problem is still open', async () => {
+    const { client, transport } = await loggedIn('7.0.9', {
+      results: { 'event.get': [{ ...PROBLEM, r_eventid: '0' }] },
+    });
+    const events = await client.getEventsByIds(['100']);
+    expect(transport.of('event.get')).toHaveLength(1);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.kind).toBe('problem');
+  });
+
+  it('asks nothing at all for an empty list', async () => {
+    const { client, transport } = await loggedIn();
+    expect(await client.getEventsByIds([])).toEqual([]);
+    expect(transport.of('event.get')).toHaveLength(0);
+  });
+});

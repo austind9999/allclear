@@ -486,6 +486,46 @@ export function createClient(options: ZabbixClientOptions): ZabbixClient {
       return linkRecoveryEvents(rows, rows.map(normalizeEvent));
     },
 
+    /**
+     * Fetch specific events by id, resolved ones included.
+     *
+     * `problem.get` only ever returns OPEN problems, so once Zabbix resolves a
+     * problem its eventid vanishes from every list the app holds - which is
+     * why tapping a "resolved" push used to land on a dead end. `event.get`
+     * still has it.
+     *
+     * Follows `r_eventid` with a second call so a resolved problem comes back
+     * WITH its recovery event, and therefore with the time it resolved. That
+     * second row is what lets `linkRecoveryEvents` set `problemEventid`, so the
+     * result has exactly the shape `getEvents` produces and the same view code
+     * works for both. Without it a caller would know the problem ended but not
+     * when.
+     */
+    async getEventsByIds(eventids: string[]): Promise<TimelineEvent[]> {
+      if (eventids.length === 0) return [];
+      await apiVersion();
+      // 7.0 renamed select_acknowledges → selectAcknowledges; 7.2 removed the old spelling.
+      const ackSelect = useSelectAcknowledges() ? 'selectAcknowledges' : 'select_acknowledges';
+      const fetch = (ids: string[]): Promise<ZbxEvent[]> =>
+        rpc<ZbxEvent[]>(
+          'event.get',
+          {
+            eventids: ids,
+            output: 'extend',
+            selectHosts: ['hostid', 'host', 'name'],
+            [ackSelect]: 'extend',
+          },
+          true,
+        );
+      const asked = await fetch(eventids);
+      const recoveryIds = asked
+        .map((e) => e.r_eventid)
+        .filter((id): id is string => typeof id === 'string' && id !== '' && id !== '0');
+      const recoveries = recoveryIds.length > 0 ? await fetch(recoveryIds) : [];
+      const raw = [...asked, ...recoveries];
+      return linkRecoveryEvents(raw, raw.map(normalizeEvent));
+    },
+
     async getUsers(): Promise<User[]> {
       const users = await rpc<ZbxUser[]>(
         'user.get',

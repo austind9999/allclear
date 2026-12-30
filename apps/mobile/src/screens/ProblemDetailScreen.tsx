@@ -3,6 +3,7 @@
  * assign, message, severity), fact cards, Open in Zabbix / Close, and the
  * history rail rebuilt from the event's acknowledgement records.
  */
+import { useEffect } from 'react';
 import {
   ArrowSquareOut,
   ArrowsDownUp,
@@ -19,6 +20,8 @@ import { BackHeader, EmptyState, Kicker, SevPill, Stat } from '@/components/prim
 import { RailItem } from '@/components/rows';
 import { clockHM, durationLabel, supportsManualSuppress } from '@/model';
 import { severityLabel, severityVar } from '@/model/severity';
+import { resolvedEventFrom } from '@/model/resolved';
+import type { ResolvedEventView } from '@/model/resolved';
 import type { ProblemView } from '@/model/types';
 import { useStore } from '@/store';
 import { useBackLabel, useDerived } from '@/store/hooks';
@@ -214,6 +217,102 @@ export function buildHistory(view: ProblemView, now: number): HistoryEntry[] {
     .map((x) => x.e);
 }
 
+// ───────────────────────── resolved (read-only) ─────────────────────────
+
+/**
+ * A problem that is no longer open. Deliberately read-only: Zabbix still
+ * accepts an acknowledgement or a message on a resolved event, but close and
+ * suppress are meaningless once it has ended, and a half-working action grid
+ * invites a tap that silently does nothing. "Open in Zabbix" covers the rest.
+ */
+function ResolvedDetail({
+  view,
+  now,
+  backLabel,
+  onBack,
+  link,
+  openInZabbix,
+}: {
+  view: ResolvedEventView;
+  now: number;
+  backLabel: string;
+  onBack: () => void;
+  link: string | null;
+  openInZabbix: (url: string) => void | Promise<void>;
+}) {
+  const hostLine = view.hosts.map((h) => h.name || h.host).join(', ') || '—';
+  const lasted = view.resolvedAt === null ? null : durationLabel(view.resolvedAt - view.startedAt);
+  const messages = view.acknowledges.filter((a) => a.message.trim() !== '');
+
+  return (
+    <Screen variant="detail" label="Problem">
+      <BackHeader label={backLabel} onBack={onBack} right={`#${view.eventid} · Zabbix`} />
+
+      <div className="detail-head">
+        <div className="detail-status">
+          <SevPill severity={view.severity} large />
+          <span style={{ color: 'var(--color-neutral-500)' }}>
+            {view.resolvedAt === null
+              ? 'No longer open'
+              : `Resolved ${durationLabel(now - view.resolvedAt)} ago`}
+          </span>
+        </div>
+        <h1 className="problem-title">{view.name}</h1>
+        <div className="problem-desc">{hostLine}</div>
+      </div>
+
+      <div className="stat-grid-2">
+        <Stat label="Started" value={clockHM(view.startedAt)} text />
+        <Stat
+          label="Resolved"
+          // Null when the recovery event is not among what we hold. Say that,
+          // rather than showing a time we do not have.
+          value={view.resolvedAt === null ? 'Not known' : clockHM(view.resolvedAt)}
+          text
+        />
+        <Stat label="Lasted" value={lasted ?? '—'} text />
+        <Stat label="Event" value={`#${view.eventid}`} text />
+        {/* No "Affects" row: the host is already named under the title, and on
+            the simulator it read as the same string twice. The open-problem
+            screen can show it because there it carries board and kind, which a
+            resolved event does not have. */}
+      </div>
+
+      <div className="btn-row">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={link === null}
+          onClick={() => {
+            if (link) void openInZabbix(link);
+          }}
+        >
+          <ArrowSquareOut size={16} aria-hidden />
+          Open in Zabbix
+        </button>
+      </div>
+
+      <section className="rail" aria-label="History">
+        <Kicker className="rail__kicker">History</Kicker>
+        {messages.length === 0 ? (
+          <EmptyState>No messages were left on this problem.</EmptyState>
+        ) : (
+          messages.map((a, i) => (
+            <RailItem
+              key={a.id}
+              time={clockHM(a.clock)}
+              title={a.displayName}
+              sub={a.message}
+              color="var(--color-neutral-500)"
+              last={i === messages.length - 1}
+            />
+          ))
+        )}
+      </section>
+    </Screen>
+  );
+}
+
 // ───────────────────────────── screen ─────────────────────────────
 
 export default function ProblemDetailScreen({ eventid }: { eventid: string }) {
@@ -232,13 +331,54 @@ export default function ProblemDetailScreen({ eventid }: { eventid: string }) {
 
   const view = d.problemsById.get(eventid) ?? null;
 
+  // A resolved problem is gone from problem.get, so a "resolved" push would
+  // otherwise deep-link to a dead end. Two sources, cheapest first: today's
+  // timeline is already in memory, and anything older is fetched on demand.
+  const events = useStore((s) => s.events);
+  const resolvedLookup = useStore((s) => s.resolvedLookup);
+  const lookupResolved = useStore((s) => s.lookupResolved);
+  const now = useStore((s) => s.now);
+
+  const fromToday = view ? null : resolvedEventFrom(events, eventid);
+  const fetched =
+    resolvedLookup !== null &&
+    resolvedLookup.eventid === eventid &&
+    resolvedLookup.status === 'ready'
+      ? resolvedEventFrom(resolvedLookup.events, eventid)
+      : null;
+  const resolved = fromToday ?? fetched;
+  const needsFetch = !view && fromToday === null;
+
+  useEffect(() => {
+    if (needsFetch) void lookupResolved(eventid);
+  }, [needsFetch, eventid, lookupResolved]);
+
   if (!view) {
+    if (resolved) {
+      return (
+        <ResolvedDetail
+          view={resolved}
+          now={now}
+          backLabel={backLabel}
+          onBack={pop}
+          link={problemLink(eventid)}
+          openInZabbix={openInZabbix}
+        />
+      );
+    }
+    const status = resolvedLookup?.eventid === eventid ? resolvedLookup.status : 'loading';
     return (
       <Screen variant="detail" label="Problem">
         <BackHeader label={backLabel} onBack={pop} right={`#${eventid} · Zabbix`} />
         <EmptyState>
-          This problem is no longer open. It was resolved, closed or removed since the list was
-          loaded.
+          {status === 'loading'
+            ? 'Looking up this problem…'
+            : status === 'missing'
+              ? // Zabbix answered and had nothing. Housekeeping deletes old
+                // events, and a user only ever sees events on hosts they have
+                // permission to - so do not claim it never existed.
+                'Zabbix no longer has this event. It may have been removed by housekeeping, or be on a host you cannot see.'
+              : 'Could not load this problem. It is no longer open, and the server could not be reached for the details.'}
         </EmptyState>
       </Screen>
     );

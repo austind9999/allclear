@@ -271,6 +271,17 @@
       "clockOffset": 14400,
       "recoveryOffset": 12600,
       "scenarios": ["all-clear", "degraded", "major"]
+    },
+    {
+      "eventid": "100905",
+      "r_eventid": "100906",
+      "objectid": "500903",
+      "host": "kxyz-stl-rx",
+      "name": "STL receiver lost lock",
+      "severity": "5",
+      "clockOffset": 108000,
+      "recoveryOffset": 97200,
+      "scenarios": ["all-clear", "degraded", "major"]
     }
   ]
 }
