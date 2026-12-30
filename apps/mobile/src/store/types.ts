@@ -128,6 +128,24 @@ export interface AppState {
   users: User[];
   /** today's trigger events for the timeline */
   events: TimelineEvent[];
+  /**
+   * One resolved problem fetched on demand, for a deep link to an event that
+   * `problem.get` has dropped and that is not in `events` either - anything
+   * older than today, or past the 500-row ceiling on a busy day.
+   *
+   * Holds a single entry, not a cache: the only consumer is the detail screen
+   * for the event the user is looking at right now, so there is nothing to
+   * evict and no staleness to reason about.
+   *
+   * 'missing' means Zabbix answered and had nothing - housekeeping has deleted
+   * it, or this user cannot see it. That is a different fact from 'error' (the
+   * call itself failed) and the screen says so.
+   */
+  resolvedLookup: {
+    eventid: string;
+    status: 'loading' | 'ready' | 'missing' | 'error';
+    events: TimelineEvent[];
+  } | null;
   hostDetail: Record<string, HostDetailData>;
   /**
    * Maintenance windows by maintenanceid, for the hosts currently in
@@ -177,6 +195,12 @@ export interface AppActions {
   push(entry: StackEntry): void;
   pop(): void;
   openProblem(eventid: string): void;
+  /**
+   * Fetch a resolved problem the app does not hold, for a deep link to an
+   * event that is neither open nor in today's `events`. Safe to call repeatedly
+   * for the same id: a lookup already loading or finished is not repeated.
+   */
+  lookupResolved(eventid: string): Promise<void>;
   openHost(hostid: string): void;
   openBoard(boardId: string): void;
   openBoardEditor(boardId: string): void;

@@ -549,6 +549,13 @@ export interface ZabbixClient {
   getTrends(item: Pick<Item, 'itemid'>, from: number, to?: number): Promise<TrendPoint[]>;
   /** event.get for the timeline (trigger events, both problem and recovery) */
   getEvents(from: number, to?: number): Promise<TimelineEvent[]>;
+  /**
+   * event.get for specific ids, resolved events included - the only way to see
+   * a problem that `problem.get` has already dropped. Follows `r_eventid`, so
+   * the result carries the recovery event too and therefore the time it
+   * resolved.
+   */
+  getEventsByIds(eventids: string[]): Promise<TimelineEvent[]>;
   getUsers(): Promise<User[]>;
   /**
    * maintenance.get for known windows. `host.get` carries `maintenanceid` and

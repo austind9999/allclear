@@ -142,6 +142,7 @@ export function initialState(now: number): AppState {
     hostGroups: [],
     users: [],
     events: [],
+    resolvedLookup: null,
     hostDetail: {},
     maintenances: {},
 
@@ -163,6 +164,7 @@ const clearedData = (): Pick<
   | 'hostGroups'
   | 'users'
   | 'events'
+  | 'resolvedLookup'
   | 'hostDetail'
   | 'maintenances'
   | 'stack'
@@ -175,6 +177,7 @@ const clearedData = (): Pick<
   hostGroups: [],
   users: [],
   events: [],
+  resolvedLookup: null,
   hostDetail: {},
   maintenances: {},
   stack: [],
@@ -1060,6 +1063,36 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       },
       openProblem(eventid) {
         get().push({ type: 'problem', id: eventid });
+      },
+      async lookupResolved(eventid) {
+        const existing = get().resolvedLookup;
+        // Already asked about this one - don't re-fetch on every re-render.
+        if (existing !== null && existing.eventid === eventid) return;
+        const mine = live;
+        if (mine === null) {
+          set({ resolvedLookup: { eventid, status: 'error', events: [] } });
+          return;
+        }
+        set({ resolvedLookup: { eventid, status: 'loading', events: [] } });
+        try {
+          const events = await mine.client.getEventsByIds([eventid]);
+          if (live !== mine) return;
+          // Guard against a second deep link overtaking this one in flight.
+          if (get().resolvedLookup?.eventid !== eventid) return;
+          set({
+            resolvedLookup: {
+              eventid,
+              // Zabbix answered with nothing: housekeeping has deleted the
+              // event, or this user has no permission to it. Not an error.
+              status: events.length === 0 ? 'missing' : 'ready',
+              events,
+            },
+          });
+        } catch {
+          if (live !== mine) return;
+          if (get().resolvedLookup?.eventid !== eventid) return;
+          set({ resolvedLookup: { eventid, status: 'error', events: [] } });
+        }
       },
       openHost(hostid) {
         get().push({ type: 'host', id: hostid });
