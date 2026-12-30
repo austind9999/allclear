@@ -1,0 +1,29 @@
+# GitHub Pages serves this repository root (Settings > Pages: branch main, path /).
+# Its only public purpose is the App Store privacy policy URL.
+#
+# Jekyll renders ONLY markdown that carries YAML front matter; a file without it
+# is copied verbatim, so the browser would show raw markdown. Give any page that
+# should be a web page its own front matter.
+#
+# `exclude` keeps the published site to the two real pages. Everything listed
+# here is already public in the repository - this stops Jekyll copying the whole
+# source tree into the generated site, where it would be indexed as web content.
+title: Allclear Monitoring
+description: iOS and Android monitoring client for Zabbix
+theme: jekyll-theme-primer
+
+exclude:
+  - apps/
+  - packages/
+  - services/
+  - scripts/
+  - config/
+  - zabbix/
+  - docs/
+  - node_modules/
+  - package.json
+  - pnpm-lock.yaml
+  - pnpm-workspace.yaml
+  - eslint.config.js
+  - vitest.config.ts
+  - tsconfig.json
