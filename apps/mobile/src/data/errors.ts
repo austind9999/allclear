@@ -20,6 +20,20 @@ export const AUTH_ERROR = {
   notZabbix: "That address doesn't answer like a Zabbix server.",
   expired: 'Your session has expired. Sign in again.',
   /**
+   * The keychain refused to store the session id. Sign-in itself SUCCEEDED -
+   * Zabbix issued a session and the app is using it - so this must never be
+   * reported as an authentication or address failure. The only thing lost is
+   * persistence: the session is in memory and will not survive a restart.
+   *
+   * Before 1.1.1 a keychain write failure threw out of the sign-in path, skipped
+   * the state update entirely, and fell through describeAuthError's catch-all to
+   * `notZabbix` - so a successful login was reported as a wrong server address,
+   * with no way forward on retry. That is the Apple review demo path.
+   */
+  storageNotPersisted:
+    'Signed in, but this device would not save the session - you will need to sign in again ' +
+    'next time you open the app.',
+  /**
    * Web builds post to a proxy path because Zabbix sends no CORS headers. When
    * that path is not wired up, the dev server or web host answers with its own
    * HTML and the address is not at fault - so say what to fix instead.
