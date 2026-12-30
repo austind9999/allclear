@@ -216,7 +216,8 @@ alongside the project, so it no longer needs recreating:
 ```bash
 cd apps/mobile/ios/App
 xcodebuild archive -project App.xcodeproj -scheme App -configuration Release \
-  -sdk iphoneos -archivePath /tmp/Allclear.xcarchive -allowProvisioningUpdates
+  -sdk iphoneos -archivePath /tmp/Allclear.xcarchive -allowProvisioningUpdates \
+  -disableAutomaticPackageResolution
 xcodebuild -exportArchive -archivePath /tmp/Allclear.xcarchive \
   -exportOptionsPlist ExportOptions.plist -exportPath /tmp/export \
   -allowProvisioningUpdates
@@ -224,6 +225,40 @@ xcrun altool --validate-app -f /tmp/export/App.ipa -t ios \
   --apiKey C53SRV499M --apiIssuer c82bd562-a283-47ed-8f2d-20936b58f9cc
 xcrun altool --upload-app -f /tmp/export/App.ipa -t ios \
   --apiKey C53SRV499M --apiIssuer c82bd562-a283-47ed-8f2d-20936b58f9cc
+```
+
+#### `-disableAutomaticPackageResolution` is not optional
+
+Without it an archive can silently ship a different dependency than the one
+`Package.resolved` pins, and rewrite the pin **after** a successful build — so a
+green archive is no evidence the pin held.
+
+It happened on 2026-12-30. `@aparajita/capacitor-secure-storage` declares
+`keychain-swift` as `"21.0.0"..<"25.0.0"`, a range spanning four majors.
+Build 31 was archived straight after a `cap sync`, which rewrites
+`CapApp-SPM/Package.swift` and therefore changes the `originHash` in
+`Package.resolved`. SwiftPM treats a changed `originHash` as grounds to resolve
+again, took the newest version in range, and built against **24.0.0** while the
+committed pin said **21.0.0**. The upload succeeded and nothing complained.
+
+That library is the keychain behind the stored Zabbix session. A user updating
+from 1.1.0 would have had a session _written by 21_ read back by _24_ — and if
+any `kSecAttr` default, service or account name differs between them, every
+existing session is orphaned and everyone is silently signed out on update. The
+build was discarded and re-cut as build 32 with this flag.
+
+So, when archiving:
+
+- pass `-disableAutomaticPackageResolution`, and
+- **do not run `cap sync` immediately before archiving** unless the web assets
+  actually changed, since that is what invalidates the hash, and
+- afterwards check `git status` — if `Package.resolved` is modified, the archive
+  re-resolved and the build is not what the repository describes.
+
+The build log is the proof. It names the version it checked out:
+
+```
+Checking out 21.0.0 of package 'keychain-swift'
 ```
 
 ### Version and build numbers
