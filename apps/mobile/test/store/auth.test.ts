@@ -299,4 +299,28 @@ describe('auth state machine', () => {
     expect(store.getState().authError).toBe(AUTH_ERROR.fields);
     expect(store.getState().demo.enabled).toBe(false);
   });
+
+  // Regression, 1.1.1: a keychain write failure used to throw out of signIn,
+  // skip the state update, and land in the catch where describeAuthError has no
+  // branch for it - so a SUCCESSFUL login was reported as
+  // "That address doesn't answer like a Zabbix server." and retrying did the
+  // same thing forever. This is the Apple review demo path.
+  it('signs in even when the keychain refuses to store the session', async () => {
+    const client = fakeClient();
+    const deps = testDeps(client);
+    deps.secure.set = () => Promise.reject(new Error('keychain unavailable'));
+    store = createAppStore(deps);
+    await store.getState().boot();
+    typeLogin(store);
+    await store.getState().signIn();
+
+    const s = store.getState();
+    // The user is in, with the session Zabbix issued.
+    expect(s.auth).toBe('app');
+    expect(s.session?.username).toBe('ada');
+    // Above all: NOT reported as a bad address or a credentials failure.
+    expect(s.authError).toBeNull();
+    // Told what was actually lost - persistence, not access.
+    expect(s.ui.toast?.text).toBe(AUTH_ERROR.storageNotPersisted);
+  });
 });

@@ -913,7 +913,20 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
         try {
           const session: Session = await mine.client.login(username, password);
           if (live !== mine) return;
-          await deps.secure.set(session.sessionid);
+          // Persisting the session must NOT be able to fail the sign-in. The
+          // login above already succeeded, so throwing here would discard a
+          // valid session, bounce the user back to the sign-in screen, and -
+          // because a keychain error matches none of describeAuthError's
+          // branches - tell them the address is not a Zabbix server. Every
+          // other persistence call below is deliberately non-fatal; this one
+          // simply never got the same treatment. Losing the keychain costs
+          // persistence, not access.
+          let persisted = true;
+          try {
+            await deps.secure.set(session.sessionid);
+          } catch {
+            persisted = false;
+          }
           if (demo) {
             void deps.storage
               .saveDemo({ enabled: true, scenario: s.demo.scenario })
@@ -937,6 +950,9 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
             void deps.storage.saveBiometrics(available).catch(() => undefined);
           }
           await afterAuth();
+          // Told only after the app has settled, so it reads as a notice about
+          // this device rather than as a sign-in failure.
+          if (!persisted) get().showToast(AUTH_ERROR.storageNotPersisted);
         } catch (e) {
           if (live !== mine) return;
           live = null;
