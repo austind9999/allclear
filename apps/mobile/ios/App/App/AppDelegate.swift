@@ -12,6 +12,17 @@ import UserNotifications
 class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // Claim the notification delegate BEFORE launch finishes. iOS delivers a
+        // tap that launched the app only to a delegate assigned by the time this
+        // method returns; Capacitor assigns its own router later, when
+        // `CapacitorView` builds the bridge, which on the SwiftUI boot path is
+        // after launch. Without this the tap is discarded by the system and the
+        // app opens on its default tab - see LaunchNotificationCatcher.
+        //
+        // Capacitor replaces this delegate once the bridge is up, which is
+        // intended: from then on it owns notifications and taps on a running app
+        // reach JavaScript the usual way. This object exists only for the gap.
+        LaunchNotificationCatcher.shared.claim()
         requestNotificationAuthorization()
         return true
     }
@@ -87,5 +98,76 @@ class AppDelegate: NSObject, UIApplicationDelegate {
                      didFailToRegisterForRemoteNotificationsWithError error: Error) {
         NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications,
                                         object: error)
+    }
+}
+
+
+/// Catches the notification tap that launched the app, which nothing else can see.
+///
+/// The problem it solves is a timing rule in UserNotifications: a tap that
+/// launches a terminated app is delivered **only** to a `UNUserNotificationCenter`
+/// delegate that was assigned before `didFinishLaunchingWithOptions` returned.
+/// Capacitor assigns its own delegate (`CAPNotificationRouter`) when the bridge is
+/// constructed, and on Capacitor 9's SwiftUI boot path the bridge belongs to
+/// `CapacitorView` - built after launch. So on a cold start iOS had no delegate to
+/// deliver to and dropped the tap silently, and the app opened on its default tab
+/// instead of the alert. Tapping a notification on an already-running app was
+/// never affected, which is what made this look like a deep-link bug rather than a
+/// launch-timing one.
+///
+/// Rather than fight Capacitor for the delegate, this claims it for the gap, writes
+/// the event id where the web layer can read it, and then lets Capacitor take over.
+///
+/// The hand-off is `UserDefaults` under the key `@capacitor/preferences` already
+/// uses (`CapacitorStorage.` + key), so the web side reads it with the Preferences
+/// plugin it is already using and no new native plugin is needed. That matters
+/// here: an app-local `CAPBridgedPlugin` was tried for the Critical Alerts prompt
+/// in 1.0.16 and the bridge never discovered it.
+final class LaunchNotificationCatcher: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = LaunchNotificationCatcher()
+
+    /// `CapacitorStorage.` is @capacitor/preferences' default group prefix; the
+    /// suffix is the key the web layer reads. Both halves must change together.
+    private static let defaultsKey = "CapacitorStorage.pendingLaunchEventId"
+
+    /// Assign as delegate, and drop anything left over from an earlier launch.
+    ///
+    /// Clearing here is what keeps a stale deep link from firing. The web layer
+    /// consumes the value only once it has signed in and started push, so a launch
+    /// that is killed before that would otherwise leave an event id behind to be
+    /// picked up by an unrelated launch days later. `didReceive` can only run after
+    /// this method returns, so the clear never races the write.
+    func claim() {
+        UserDefaults.standard.removeObject(forKey: Self.defaultsKey)
+        UNUserNotificationCenter.current().delegate = self
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let info = response.notification.request.content.userInfo
+        // A test push belongs on the Settings screen, where it was asked for, not
+        // on a problem that does not exist. The web layer makes that distinction
+        // from `test`, so the simplest correct thing here is to not deep-link it.
+        let isTest = (info["test"] as? String) == "1"
+        if !isTest,
+           let eventid = info["eventid"] as? String,
+           !eventid.isEmpty {
+            UserDefaults.standard.set(eventid, forKey: Self.defaultsKey)
+        }
+        completionHandler()
+    }
+
+    /// Only reachable in the window before Capacitor takes the delegate, which in
+    /// practice means a notification arriving mid-launch. Show it as the system
+    /// would; suppressing it here would lose an alert outright.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .list, .sound, .badge])
     }
 }
