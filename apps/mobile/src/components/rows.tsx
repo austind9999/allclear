@@ -9,11 +9,12 @@ import type {
   HostView,
   ProblemView,
   SevCount,
+  SeverityKey,
   UnknownBucket,
   UnknownSystem,
 } from '@/model/types';
 import { glow, severityVar, statusVar, tint } from '@/model/severity';
-import { SEV_KEY_SHORT } from '@/model/severity';
+import { SEV_KEY_LABEL, SEV_KEY_SHORT } from '@/model/severity';
 import { CheckIcon, Chevron, Dot } from './primitives';
 
 /** "1 host" / "3 hosts" — tiny local helper, the model owns the real copy. */
@@ -346,25 +347,59 @@ export function RailItem({
 
 // ───────────────────────────── severity counts ─────────────────────────────
 
-export function SevCounts({ counts }: { counts: SevCount[] }) {
+/**
+ * The severity breakdown under the headline.
+ *
+ * A count with problems behind it is a button; a zero is not. Rendering a zero
+ * as a button would be a promise of a list that is empty by definition -
+ * Disaster is zero most of the time, which is the whole point of the app - so
+ * it stays a plain element and cannot be focused or tapped.
+ */
+export function SevCounts({
+  counts,
+  onSelect,
+}: {
+  counts: SevCount[];
+  onSelect?: (key: SeverityKey) => void;
+}) {
   return (
     <div className="sev-counts" role="list" aria-label="Problems by severity">
-      {counts.map((c) => (
-        <div
-          key={c.key}
-          role="listitem"
-          className="sev-count"
-          style={{ borderTopColor: c.n ? severityVar(c.key) : 'var(--color-neutral-800)' }}
-        >
-          <div
-            className="sev-count__n"
-            style={{ color: c.n ? 'var(--color-text)' : 'var(--color-neutral-600)' }}
-          >
-            {c.n}
+      {counts.map((c) => {
+        const tappable = c.n > 0 && onSelect !== undefined;
+        const body = (
+          <>
+            <div
+              className="sev-count__n"
+              style={{ color: c.n ? 'var(--color-text)' : 'var(--color-neutral-600)' }}
+            >
+              {c.n}
+            </div>
+            <div className="sev-count__label">{SEV_KEY_SHORT[c.key]}</div>
+          </>
+        );
+        const style = {
+          borderTopColor: c.n ? severityVar(c.key) : 'var(--color-neutral-800)',
+        };
+        return (
+          <div key={c.key} role="listitem" className="sev-counts__cell">
+            {tappable ? (
+              <button
+                type="button"
+                className="sev-count sev-count--tap"
+                style={style}
+                onClick={() => onSelect(c.key)}
+                aria-label={`${c.n} ${SEV_KEY_LABEL[c.key]}, show these problems`}
+              >
+                {body}
+              </button>
+            ) : (
+              <div className="sev-count" style={style}>
+                {body}
+              </div>
+            )}
           </div>
-          <div className="sev-count__label">{SEV_KEY_SHORT[c.key]}</div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

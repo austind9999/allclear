@@ -161,6 +161,17 @@ export interface AppState {
 
   ui: {
     filter: Filter;
+    /**
+     * A severity picked by tapping a count on the Status screen.
+     *
+     * Deliberately NOT a fourth `Filter`: a severity narrows the problems you
+     * are looking at, it does not replace Active / Acked / Timeline. And
+     * deliberately transient - it is a navigation parameter, not a setting.
+     * A severity filter you forget you set hides problems, which in a
+     * monitoring app is the worst thing a filter can do, so every tab switch
+     * clears it.
+     */
+    severity: SeverityKey | null;
     query: string;
     sheet: Sheet | null;
     toast: Toast | null;
@@ -268,6 +279,16 @@ export interface AppActions {
 
   // external
   openInZabbix(url: string): Promise<void>;
+  /**
+   * Show one severity's problems: the Problems tab, narrowed to `key`.
+   *
+   * Lists everything `sevCounts` counted for that severity - acknowledged
+   * problems included - so the list length always equals the number tapped.
+   * Suppressed problems are excluded on both sides, as they are from the count.
+   */
+  showSeverity(key: SeverityKey): void;
+  /** Drop the severity narrowing and go back to the normal Problems view. */
+  clearSeverity(): void;
   problemLink(eventid: string): string | null;
   /** Deep link for an event that is no longer open; triggerid comes from the caller. */
   eventLink(eventid: string, triggerid: string | null): string | null;

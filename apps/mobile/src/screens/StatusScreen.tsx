@@ -71,6 +71,7 @@ function SearchResults({
 export default function StatusScreen() {
   const d = useDerived();
   const query = useStore((s) => s.ui.query);
+  const showSeverity = useStore((s) => s.showSeverity);
   const conn = useStore((s) => s.conn);
   const setQuery = useStore((s) => s.setQuery);
   const refresh = useStore((s) => s.refresh);
@@ -130,7 +131,7 @@ export default function StatusScreen() {
             }
           />
 
-          <SevCounts counts={d.sevCounts} />
+          <SevCounts counts={d.sevCounts} onSelect={showSeverity} />
 
           <section className="stack-8" aria-label="Needs attention">
             <Kicker
