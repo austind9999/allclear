@@ -141,7 +141,8 @@ account, or run `pnpm dev` and tap **Try it with sample data**.
 
 - Server, username, password. The server URL and username are remembered; the password never is.
 - Biometric unlock (Face ID, fingerprint) gates the app after the first sign-in; the session id lives
-  in the OS keychain.
+  in the OS keychain. The prompt is raised automatically when the app is opened from cold, so no tap
+  is needed; cancelling it leaves the **Unlock** button as the retry.
 - If the account authenticates but can see no hosts, an **Access denied** screen explains why (no
   user group with host access) and offers **Request access** and **Switch account**.
 

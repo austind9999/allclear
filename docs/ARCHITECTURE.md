@@ -91,6 +91,6 @@ Where the shipped app deliberately differs from the design handoff, and why.
 
 ## Security and privacy
 
-- Sign-in is `user.login` with the user's own credentials. Only the session id is stored, in the OS keychain (Capacitor Secure Storage); never the password. Biometric unlock gates the app on relaunch.
+- Sign-in is `user.login` with the user's own credentials. Only the session id is stored, in the OS keychain (Capacitor Secure Storage); never the password. Biometric unlock gates the app on relaunch, and the prompt is raised automatically once the app is frontmost rather than waiting for a tap.
 - The repository contains **no organisation-specific data**: the sample fixtures are invented; `*.private.json` and real host exports are git-ignored.
 - The relay keeps device tokens (it needs them to send) plus the Zabbix server URL and username they belong to, verified once against that server. It never sees a password and stores only a hash of the session id.
