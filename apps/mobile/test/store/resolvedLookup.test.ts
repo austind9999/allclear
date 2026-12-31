@@ -32,6 +32,7 @@ const RESOLVED: TimelineEvent[] = [
     hosts: [{ hostid: '1', host: 'eas-1', name: 'EAS 1' }],
     acknowledges: [],
     problemEventid: null,
+    triggerid: '2001',
   },
   {
     eventid: '901',
@@ -42,6 +43,7 @@ const RESOLVED: TimelineEvent[] = [
     hosts: [{ hostid: '1', host: 'eas-1', name: 'EAS 1' }],
     acknowledges: [],
     problemEventid: '900',
+    triggerid: '2001',
   },
 ];
 
@@ -114,5 +116,48 @@ describe('lookupResolved', () => {
 
     await store.getState().signOut();
     expect(store.getState().resolvedLookup).toBeNull();
+  });
+});
+
+/**
+ * "Open in Zabbix" on a resolved problem used to render disabled and do
+ * nothing: problemLink only searched the open problems list, and problem.get
+ * never returns a resolved event, so the link was always null.
+ */
+describe('problemLink for a resolved event', () => {
+  it('builds the link from the resolved lookup, not the open problems list', async () => {
+    const client = fakeClient();
+    client.getEventsByIds.mockResolvedValue(RESOLVED);
+    store = await signedIn(client);
+
+    await store.getState().lookupResolved('900');
+
+    expect(store.getState().problems.find((p) => p.eventid === '900')).toBeUndefined();
+    expect(store.getState().problemLink('900')).toBe(
+      'https://zabbix.example.com/tr_events.php?triggerid=2001&eventid=900',
+    );
+  });
+
+  it('stays null for an event the lookup never fetched', async () => {
+    const client = fakeClient();
+    client.getEventsByIds.mockResolvedValue(RESOLVED);
+    store = await signedIn(client);
+
+    await store.getState().lookupResolved('900');
+
+    // The lookup holds 900, so a different id must not borrow its trigger.
+    expect(store.getState().problemLink('777')).toBeNull();
+  });
+
+  it('stays null when the event has no trigger behind it', async () => {
+    const client = fakeClient();
+    client.getEventsByIds.mockResolvedValue(
+      RESOLVED.map((e) => ({ ...e, triggerid: null })) as TimelineEvent[],
+    );
+    store = await signedIn(client);
+
+    await store.getState().lookupResolved('900');
+
+    expect(store.getState().problemLink('900')).toBeNull();
   });
 });

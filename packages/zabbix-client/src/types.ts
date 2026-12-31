@@ -365,6 +365,19 @@ export interface TimelineEvent {
   acknowledges: Acknowledge[];
   /** for recovery events: the problem event this resolves */
   problemEventid: string | null;
+  /**
+   * The trigger behind this event, when there is one.
+   *
+   * Needed to build a `tr_events.php` link, which takes a triggerid as well as
+   * an eventid. A resolved event is never in `problem.get`'s answer, so this is
+   * the only place its triggerid can come from - without it "Open in Zabbix" on
+   * a resolved problem has nothing to link to.
+   *
+   * Null when the event is not about a trigger. `event.get` reports that with
+   * `object`, and `objectid` means something different for each kind, so it
+   * must not be read as a triggerid unconditionally.
+   */
+  triggerid: string | null;
 }
 
 export interface Item {

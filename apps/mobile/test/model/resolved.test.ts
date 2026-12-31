@@ -10,6 +10,7 @@ const problem = (over: Partial<TimelineEvent> = {}): TimelineEvent => ({
   name: 'KXYZ transmitter off air',
   hosts: [{ hostid: '1', host: 'kxyz-tx', name: 'KXYZ TX' }],
   acknowledges: [],
+  triggerid: '2001',
   problemEventid: null,
   ...over,
 });
