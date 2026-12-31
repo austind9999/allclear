@@ -211,6 +211,7 @@ function mkDerived(problems: ProblemView[], boards: BoardView[]): Derived {
 
 describe('StatusScreen', () => {
   const goToProblems = vi.fn();
+  const showSeverity = vi.fn();
   const openProblem = vi.fn();
   const openHost = vi.fn();
   const openBoard = vi.fn();
@@ -220,7 +221,8 @@ describe('StatusScreen', () => {
 
   beforeEach(() => {
     h.derived = mkDerived([p1, p3, p2], [kxyz, kqrs, core]);
-    for (const f of [goToProblems, openProblem, openHost, openBoard, setQuery]) f.mockReset();
+    for (const f of [goToProblems, openProblem, openHost, openBoard, setQuery, showSeverity])
+      f.mockReset();
     acknowledge.mockClear();
     unacknowledge.mockClear();
     useStore.setState({
@@ -233,9 +235,26 @@ describe('StatusScreen', () => {
       setQuery,
       acknowledge,
       unacknowledge,
+      showSeverity,
     });
   });
   afterEach(cleanup);
+
+  it('a severity count with problems behind it opens that severity', () => {
+    render(<StatusScreen />);
+
+    fireEvent.click(screen.getByRole('button', { name: '1 Disaster, show these problems' }));
+
+    expect(showSeverity).toHaveBeenCalledWith('disaster');
+  });
+
+  it('a zero severity count is not a button, since it would promise an empty list', () => {
+    render(<StatusScreen />);
+
+    // High is 0 in the fixture and Disaster is 1.
+    expect(screen.queryByRole('button', { name: /^0 High/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^1 Disaster/ })).toBeTruthy();
+  });
 
   it('renders the brand, live time, headline, sub-line and severity counts from Derived', () => {
     render(<StatusScreen />);

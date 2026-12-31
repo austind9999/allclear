@@ -590,6 +590,56 @@
   text-transform: uppercase;
   color: var(--color-neutral-500);
 }
+/* The grid cell, so a tappable count and an inert one occupy the same box. */
+.sev-counts__cell {
+  display: flex;
+}
+.sev-count {
+  flex: 1;
+}
+/* A count with problems behind it. The padding above already clears 44px of
+   touch height; width comes from the grid cell, so the whole column is the
+   target rather than the digits. */
+.sev-count--tap {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-top: 2px solid var(--color-neutral-800);
+  padding: 10px 0 4px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sev-count--tap:active {
+  opacity: 0.6;
+}
+
+/* ── problems narrowed to one severity ── */
+.sev-narrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sev-narrow__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-heading);
+  font-weight: 500;
+  font-size: 15px;
+}
+.sev-narrow__clear {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 12px 0;
+  font: inherit;
+  font-size: 14px;
+  color: var(--color-accent);
+  cursor: pointer;
+}
 
 /* ── problem action grid ── */
 .action-grid {

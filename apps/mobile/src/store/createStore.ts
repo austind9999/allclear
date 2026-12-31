@@ -108,6 +108,7 @@ export const KINDS_EXPORT_FAILED = "Couldn't export kinds.json";
 
 const EMPTY_UI: AppState['ui'] = {
   filter: 'active',
+  severity: null,
   query: '',
   sheet: null,
   toast: null,
@@ -1084,8 +1085,11 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       // navigation
       setTab(tab: Tab) {
         set({ tab, stack: [] });
-        // A tab switch is a fresh start: no stale search results hiding the headline.
-        ui({ sheet: null, messageDraft: '', query: '' });
+        // A tab switch is a fresh start: no stale search results hiding the
+        // headline, and no severity narrowing left over from a Status tap.
+        // Clearing `severity` here is what keeps it transient - showSeverity
+        // sets it after calling through, so arriving by tap still works.
+        ui({ sheet: null, messageDraft: '', query: '', severity: null });
       },
       push(entry: StackEntry) {
         set({ stack: [...get().stack, entry] });
@@ -1139,7 +1143,15 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       },
       goToProblems(filter: Filter = 'active') {
         set({ tab: 'problems', stack: [] });
-        ui({ filter, sheet: null, messageDraft: '' });
+        ui({ filter, sheet: null, messageDraft: '', severity: null });
+      },
+
+      showSeverity(key) {
+        set({ tab: 'problems', stack: [] });
+        ui({ severity: key, sheet: null, messageDraft: '', query: '' });
+      },
+      clearSeverity() {
+        ui({ severity: null });
       },
 
       // ui

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { Problem, Severity } from '@allclear/zabbix-client';
-import type { Derived, ProblemView, TimelineEntry } from '@/model/types';
+import type { Derived, ProblemView, SeverityKey, TimelineEntry } from '@/model/types';
 import { severityKey, severityLabel } from '@/model/severity';
 import { useStore } from '@/store';
 import type { Filter } from '@/store/types';
@@ -123,6 +123,14 @@ const ackedAvg = mkProblem('4', 'Volume at 91% used', 3, {
   acked: true,
 });
 
+// Same severity as the two warnings above, but already acknowledged - the case
+// that decides whether the list length matches the count that was tapped.
+const ackedWarning = mkProblem('5', 'Disk queue length high', 2, {
+  host: 'nas-02',
+  board: 'Storage',
+  acked: true,
+});
+
 const timeline: TimelineEntry[] = [
   {
     id: 'e1',
@@ -166,9 +174,12 @@ describe('ProblemsScreen', () => {
   const openProblem = vi.fn();
   const acknowledge = vi.fn(async () => {});
   const unacknowledge = vi.fn(async () => {});
+  const clearSeverity = vi.fn();
 
   const setUiFilter = (filter: Filter) =>
     useStore.setState({ ui: { ...useStore.getState().ui, filter } });
+  const setUiSeverity = (severity: SeverityKey | null) =>
+    useStore.setState({ ui: { ...useStore.getState().ui, severity } });
 
   beforeEach(() => {
     h.derived = mkDerived([disaster, ackedAvg, warningA, warningB], timeline);
@@ -177,7 +188,9 @@ describe('ProblemsScreen', () => {
     acknowledge.mockClear();
     unacknowledge.mockClear();
     setUiFilter('active');
-    useStore.setState({ setFilter, openProblem, acknowledge, unacknowledge });
+    setUiSeverity(null);
+    clearSeverity.mockReset();
+    useStore.setState({ setFilter, openProblem, acknowledge, unacknowledge, clearSeverity });
   });
   afterEach(cleanup);
 
@@ -281,5 +294,102 @@ describe('helpers', () => {
   it('todayLabel formats "Weekday, Mon D" in local time', () => {
     const local = new Date(2026, 8, 4, 12, 0, 0); // 4 Sep 2026 is a Friday
     expect(todayLabel(Math.floor(local.getTime() / 1000))).toBe('Fri, Sep 4');
+  });
+});
+/**
+ * Tapping a severity count on Status lands here. The count includes
+ * acknowledged problems, so the list has to as well, or the number that led
+ * you here is larger than what you are looking at.
+ */
+describe('ProblemsScreen narrowed to one severity', () => {
+  const setFilter = vi.fn();
+  const openProblem = vi.fn();
+  const acknowledge = vi.fn(async () => {});
+  const unacknowledge = vi.fn(async () => {});
+  const clearSeverity = vi.fn();
+
+  beforeEach(() => {
+    h.derived = mkDerived([disaster, ackedAvg, warningA, warningB, ackedWarning], timeline);
+    for (const f of [setFilter, openProblem, clearSeverity]) f.mockReset();
+    useStore.setState({
+      setFilter,
+      openProblem,
+      acknowledge,
+      unacknowledge,
+      clearSeverity,
+      ui: { ...useStore.getState().ui, filter: 'active', severity: 'warning' },
+    });
+  });
+  afterEach(cleanup);
+
+  it('shows acknowledged problems too, so the list matches the count tapped', () => {
+    render(<ProblemsScreen />);
+
+    // Two unacked warnings and one acked: the Status count said 3.
+    expect(screen.getByText('CPU above 85% for 10 min')).toBeTruthy();
+    expect(screen.getByText('Certificate expires in 12 days')).toBeTruthy();
+    expect(screen.getByText('Disk queue length high')).toBeTruthy();
+
+    const unacked = screen.getByRole('region', { name: 'Unacknowledged' });
+    expect(within(unacked).getByText('2')).toBeTruthy();
+    const acked = screen.getByRole('region', { name: 'Acknowledged' });
+    expect(within(acked).getByText('1')).toBeTruthy();
+  });
+
+  it('keeps the acknowledged ones in their own section rather than mixed in', () => {
+    render(<ProblemsScreen />);
+
+    const unacked = screen.getByRole('region', { name: 'Unacknowledged' });
+    expect(within(unacked).queryByText('Disk queue length high')).toBeNull();
+    const acked = screen.getByRole('region', { name: 'Acknowledged' });
+    expect(within(acked).getByText('Disk queue length high')).toBeTruthy();
+  });
+
+  it('leaves out other severities entirely', () => {
+    render(<ProblemsScreen />);
+
+    expect(screen.queryByText('Forward power 0 W')).toBeNull();
+    expect(screen.queryByText('Volume at 91% used')).toBeNull();
+  });
+
+  it('replaces the Active/Acked control, which would otherwise fight the narrowing', () => {
+    render(<ProblemsScreen />);
+
+    expect(screen.queryByRole('radiogroup', { name: 'Problem filter' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show all' })).toBeTruthy();
+  });
+
+  it('Show all drops the narrowing', () => {
+    render(<ProblemsScreen />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+
+    expect(clearSeverity).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the section headings when everything is on one side of the split', () => {
+    // Only the acked Average problem at this severity: "ACKNOWLEDGED" would be
+    // labelling a distinction that is not being made, and the row says it.
+    useStore.setState({ ui: { ...useStore.getState().ui, severity: 'average' } });
+    render(<ProblemsScreen />);
+
+    expect(screen.getByText('Volume at 91% used')).toBeTruthy();
+    // The headings are uppercased by CSS, so the DOM carries the real casing.
+    expect(screen.queryByText('Acknowledged')).toBeNull();
+    expect(screen.queryByText('Unacknowledged')).toBeNull();
+  });
+
+  it('keeps the headings when both sides have problems', () => {
+    render(<ProblemsScreen />);
+
+    expect(screen.getByText('Unacknowledged')).toBeTruthy();
+    expect(screen.getByText('Acknowledged')).toBeTruthy();
+  });
+
+  it('says so plainly when the last problem at that severity resolved', () => {
+    h.derived = mkDerived([disaster, ackedAvg], timeline);
+    render(<ProblemsScreen />);
+
+    expect(screen.getByText(/Nothing at this severity/)).toBeTruthy();
   });
 });
