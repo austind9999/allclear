@@ -26,4 +26,3 @@ model, the client contract or the relay wire format. -->
       more, show severity as word + colour, and keep headings at weight 500 or lighter.
 - [ ] Docs updated where behaviour changed (`README.md`, `docs/ZABBIX.md`, `docs/DEPLOY.md`,
       `docs/ARCHITECTURE.md`).
-- [ ] Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`...).
