@@ -25,6 +25,8 @@ import type {
 } from '@capacitor/push-notifications';
 import type { Severity } from '@allclear/zabbix-client';
 import { createCapacitorFetch } from '@/platform/http';
+import { preferencesStore } from '@/platform/storage';
+import type { KeyValueStore } from '@/platform/storage';
 
 export type PushStatus = 'PROBLEM' | 'RESOLVED' | 'UPDATE';
 
@@ -376,6 +378,46 @@ export async function presentLocally(n: PushIncoming, h: PushHandlers): Promise<
   }
 }
 
+/**
+ * The key `AppDelegate.LaunchNotificationCatcher` writes a launch tap under.
+ *
+ * Native writes `CapacitorStorage.pendingLaunchEventId` straight to
+ * UserDefaults; `@capacitor/preferences` adds that same `CapacitorStorage.`
+ * prefix, so both sides mean one key. Changing it here means changing it in
+ * AppDelegate.swift too, and nothing checks that they agree.
+ */
+export const LAUNCH_EVENT_KEY = 'pendingLaunchEventId';
+
+/**
+ * Takes the event id of the notification that launched the app, if there was one.
+ *
+ * iOS hands a launch tap only to a delegate that existed before launch finished,
+ * which the Capacitor bridge is not on the SwiftUI boot path - so the tap never
+ * reaches the usual `pushNotificationActionPerformed` listener and is read from
+ * here instead. Returns null everywhere else, including Android and the web,
+ * where the key is simply never written.
+ *
+ * Reading consumes it. A deep link is a one-shot: leaving the value behind would
+ * re-open the same alert on the next launch.
+ */
+export async function consumeLaunchEventId(
+  kv: KeyValueStore = preferencesStore,
+): Promise<string | null> {
+  let value: string | null = null;
+  try {
+    value = await kv.get(LAUNCH_EVENT_KEY);
+  } catch {
+    return null;
+  }
+  try {
+    await kv.remove(LAUNCH_EVENT_KEY);
+  } catch {
+    // Consuming it matters more than clearing it; a stale key is cleared again
+    // by the native side on the next launch.
+  }
+  return value !== null && value !== '' ? value : null;
+}
+
 export async function startPush(h: PushHandlers): Promise<StopPush> {
   const handles: PluginListenerHandle[] = [];
   // The last token the OS handed us, so stop() can unregister it from the relay.
@@ -475,6 +517,13 @@ export async function startPush(h: PushHandlers): Promise<StopPush> {
     } catch {
       // no local-notifications plugin: push still works, minus device-side filtering
     }
+
+    // The tap that launched the app, which the listeners above cannot receive
+    // because iOS never delivered it to Capacitor. Done after they are attached
+    // so a running app's taps keep taking the normal path, and before the
+    // permission dance so the deep link is not held up by it.
+    const launched = await consumeLaunchEventId();
+    if (launched !== null) h.onOpen(launched);
 
     await createAndroidChannels();
     // iOS asks for notification authorization in AppDelegate instead, because

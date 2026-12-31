@@ -53,6 +53,24 @@ vi.mock('@capacitor/push-notifications', () => ({
   },
 }));
 
+/**
+ * The launch-tap hand-off from AppDelegate arrives through Preferences, so the
+ * store is mocked here and `prefsStore` is the native side writing into it.
+ */
+const prefsStore = new Map<string, string>();
+
+vi.mock('@capacitor/preferences', () => ({
+  Preferences: {
+    get: async ({ key }: { key: string }) => ({ value: prefsStore.get(key) ?? null }),
+    set: async ({ key, value }: { key: string; value: string }) => {
+      prefsStore.set(key, value);
+    },
+    remove: async ({ key }: { key: string }) => {
+      prefsStore.delete(key);
+    },
+  },
+}));
+
 vi.mock('@capacitor/local-notifications', () => ({
   LocalNotifications: {
     addListener: async (event: string, cb: Listener) => {
@@ -69,6 +87,8 @@ vi.mock('@capacitor/local-notifications', () => ({
 const {
   PUSH_CHANNELS,
   UNREGISTER_TIMEOUT_MS,
+  LAUNCH_EVENT_KEY,
+  consumeLaunchEventId,
   isSilentPush,
   parsePush,
   startPush,
@@ -89,6 +109,7 @@ const settle = async (): Promise<void> => {
 };
 
 beforeEach(() => {
+  prefsStore.clear();
   listeners.clear();
   registerCalls.length = 0;
   channels.length = 0;
@@ -642,5 +663,87 @@ describe('parsePush - test pushes', () => {
     expect(plain.test).toBeUndefined();
     // Anything but the exact "1" the relay writes is not a test.
     expect(parsePush({ id: '3', data: { eventid: 'x', test: 'true' } }).test).toBeUndefined();
+  });
+});
+
+/**
+ * A tap that launches a terminated app never reaches the Capacitor listener,
+ * because iOS requires a notification delegate assigned before launch finishes
+ * and the SwiftUI boot path has none. AppDelegate catches it and leaves the
+ * event id in Preferences; these cover the reading half of that hand-off.
+ */
+describe('consumeLaunchEventId', () => {
+  it('returns the event id the launch tap left behind', async () => {
+    const { memoryStore } = await import('@/platform/storage');
+    const kv = memoryStore({ [LAUNCH_EVENT_KEY]: '41287' });
+
+    await expect(consumeLaunchEventId(kv)).resolves.toBe('41287');
+  });
+
+  it('consumes it, so the same alert does not reopen on the next launch', async () => {
+    const { memoryStore } = await import('@/platform/storage');
+    const kv = memoryStore({ [LAUNCH_EVENT_KEY]: '41287' });
+
+    await consumeLaunchEventId(kv);
+
+    await expect(consumeLaunchEventId(kv)).resolves.toBeNull();
+    expect(kv.dump()).not.toHaveProperty(LAUNCH_EVENT_KEY);
+  });
+
+  it('returns null when the app was opened without a tap', async () => {
+    const { memoryStore } = await import('@/platform/storage');
+
+    await expect(consumeLaunchEventId(memoryStore())).resolves.toBeNull();
+  });
+
+  it('treats an empty value as no deep link rather than event id ""', async () => {
+    const { memoryStore } = await import('@/platform/storage');
+
+    await expect(consumeLaunchEventId(memoryStore({ [LAUNCH_EVENT_KEY]: '' }))).resolves.toBeNull();
+  });
+
+  it('survives a storage that throws, since a lost deep link must not break push', async () => {
+    const broken = {
+      get: async () => {
+        throw new Error('no preferences');
+      },
+      set: async () => undefined,
+      remove: async () => undefined,
+    };
+
+    await expect(consumeLaunchEventId(broken)).resolves.toBeNull();
+  });
+});
+
+describe('startPush - the tap that launched the app', () => {
+  it('opens the event AppDelegate caught, which no listener could receive', async () => {
+    const opened: string[] = [];
+    prefsStore.set(`${LAUNCH_EVENT_KEY}`, '41287');
+
+    const stop = await startPush({
+      relayUrl: RELAY,
+      session: () => null,
+      onReceived: () => {},
+      alertFor: () => null,
+      onOpen: (eventid) => opened.push(eventid),
+    });
+
+    expect(opened).toEqual(['41287']);
+    await stop();
+  });
+
+  it('opens nothing on an ordinary launch', async () => {
+    const opened: string[] = [];
+
+    const stop = await startPush({
+      relayUrl: RELAY,
+      session: () => null,
+      onReceived: () => {},
+      alertFor: () => null,
+      onOpen: (eventid) => opened.push(eventid),
+    });
+
+    expect(opened).toEqual([]);
+    await stop();
   });
 });
