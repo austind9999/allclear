@@ -327,6 +327,7 @@ export default function ProblemDetailScreen({ eventid }: { eventid: string }) {
   const closeProblem = useStore((s) => s.closeProblem);
   const openInZabbix = useStore((s) => s.openInZabbix);
   const problemLink = useStore((s) => s.problemLink);
+  const eventLink = useStore((s) => s.eventLink);
   const session = useStore((s) => s.session);
 
   const view = d.problemsById.get(eventid) ?? null;
@@ -361,7 +362,7 @@ export default function ProblemDetailScreen({ eventid }: { eventid: string }) {
           now={now}
           backLabel={backLabel}
           onBack={pop}
-          link={problemLink(eventid)}
+          link={eventLink(resolved.eventid, resolved.triggerid)}
           openInZabbix={openInZabbix}
         />
       );

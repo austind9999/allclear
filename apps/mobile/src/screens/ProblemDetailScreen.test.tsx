@@ -220,6 +220,10 @@ describe('ProblemDetailScreen', () => {
       problemLink: (eventid: string) =>
         `https://zabbix.example.com/tr_events.php?eventid=${eventid}`,
       session: mkSession('7.0.3'),
+      // Reset the resolved-problem sources too: a test that seeds today's
+      // timeline would otherwise leak a resolved event into the next one.
+      events: [],
+      resolvedLookup: null,
     });
   });
   afterEach(cleanup);
@@ -265,6 +269,63 @@ describe('ProblemDetailScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open in Zabbix' }));
     expect(openInZabbix).toHaveBeenCalledWith(
       'https://zabbix.example.com/tr_events.php?eventid=48213',
+    );
+  });
+
+  /**
+   * The regression build 35 shipped. A resolved problem reaches this screen by
+   * two routes - today's timeline, already in memory, and the on-demand
+   * lookup - and the link has to work on both. Build 35 built it from
+   * `resolvedLookup` alone, so a problem that resolved today, which never
+   * triggers a fetch, kept a dead button.
+   */
+  it('Open in Zabbix works for a problem resolved today, with no lookup fetched', () => {
+    const eventLink = vi.fn(
+      (eventid: string, triggerid: string | null) =>
+        `https://zabbix.example.com/tr_events.php?triggerid=${triggerid}&eventid=${eventid}`,
+    );
+    // No OPEN problem with this id: problem.get has already dropped it.
+    h.derived = mkDerived([]);
+    useStore.setState({
+      // No lookupResolved override: finding the event in today's timeline is
+      // exactly what stops the fetch from being needed, so the real one must
+      // stay in place for that to mean anything.
+      eventLink,
+      resolvedLookup: null,
+      events: [
+        {
+          eventid: '48213',
+          clock: NOW - 3600,
+          kind: 'problem',
+          severity: 5,
+          name: 'Forward power 0 W',
+          hosts: [{ hostid: 'h1', host: 'kxyz-tx-01', name: 'KXYZ' }],
+          acknowledges: [],
+          problemEventid: null,
+          triggerid: '9001',
+        },
+        {
+          eventid: '48214',
+          clock: NOW - 60,
+          kind: 'recovery',
+          severity: 5,
+          name: 'Forward power 0 W',
+          hosts: [{ hostid: 'h1', host: 'kxyz-tx-01', name: 'KXYZ' }],
+          acknowledges: [],
+          problemEventid: '48213',
+          triggerid: '9001',
+        },
+      ],
+    });
+
+    render(<ProblemDetailScreen eventid="48213" />);
+
+    const button = screen.getByRole('button', { name: 'Open in Zabbix' });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(button);
+    expect(eventLink).toHaveBeenCalledWith('48213', '9001');
+    expect(openInZabbix).toHaveBeenCalledWith(
+      'https://zabbix.example.com/tr_events.php?triggerid=9001&eventid=48213',
     );
   });
 

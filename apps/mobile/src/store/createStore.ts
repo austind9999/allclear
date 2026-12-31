@@ -1626,20 +1626,24 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
         await deps.openExternal(url);
       },
       problemLink(eventid) {
-        const c = client();
-        if (!c) return null;
         const p = findProblem(eventid);
-        if (p) return c.links.problem(p);
-        // A resolved event is never in `problems` - problem.get answers with
-        // open problems only - so the open list misses and the link would come
-        // back null, which rendered "Open in Zabbix" disabled on every resolved
-        // problem. The resolved lookup has already fetched the event for this
-        // screen, and since 1.2.x it carries the triggerid the link needs.
-        const lookup = get().resolvedLookup;
-        if (lookup === null || lookup.eventid !== eventid) return null;
-        const ev = lookup.events.find((e) => e.eventid === eventid);
-        if (!ev || ev.triggerid === null) return null;
-        return c.links.problem({ eventid, triggerid: ev.triggerid });
+        const c = client();
+        return p && c ? c.links.problem(p) : null;
+      },
+      /**
+       * The same deep link for an event that is no longer an open problem, and
+       * so is not in `problems` for `problemLink` to find.
+       *
+       * The caller supplies the triggerid because the caller already holds the
+       * resolved event - from today's timeline or from the on-demand lookup.
+       * Re-deriving it here would mean choosing between those two sources a
+       * second time, and getting that choice wrong is what made build 35's
+       * attempt work only for the fetched half.
+       */
+      eventLink(eventid, triggerid) {
+        const c = client();
+        if (!c || triggerid === null || eventid === '') return null;
+        return c.links.problem({ eventid, triggerid });
       },
       hostLink(hostid) {
         const h = findHost(hostid);

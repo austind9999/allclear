@@ -72,3 +72,15 @@ describe('resolvedEventFrom', () => {
     expect(view?.acknowledges[0]?.message).toBe('Engineer dispatched');
   });
 });
+
+describe('resolvedEventFrom - triggerid', () => {
+  it('carries the triggerid off the problem row, so the link needs no second lookup', () => {
+    const view = resolvedEventFrom([problem({ triggerid: '2001' })], '100');
+    expect(view?.triggerid).toBe('2001');
+  });
+
+  it('passes a missing triggerid through as null rather than inventing one', () => {
+    const view = resolvedEventFrom([problem({ triggerid: null })], '100');
+    expect(view?.triggerid).toBeNull();
+  });
+});
