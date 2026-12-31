@@ -20,10 +20,21 @@ const session: Session = {
 const initial = useStore.getInitialState();
 
 describe('LockedScreen', () => {
+  let autoUnlock = vi.fn(async () => {});
+
   beforeEach(() => {
-    useStore.setState({ ...initial, auth: 'locked', session, biometrics: true }, true);
+    // The real action would run the biometric gate and resume the session; the
+    // screen's only job here is to ask for it. Its behaviour is covered in
+    // test/store/auth.test.ts.
+    autoUnlock = vi.fn(async () => {});
+    useStore.setState({ ...initial, auth: 'locked', session, biometrics: true, autoUnlock }, true);
   });
   afterEach(cleanup);
+
+  it('asks for the prompt as soon as it appears, so a cold start needs no tap', () => {
+    render(<LockedScreen />);
+    expect(autoUnlock).toHaveBeenCalledTimes(1);
+  });
 
   it('names the account and host and offers biometric unlock', () => {
     const unlock = vi.fn(async () => {});

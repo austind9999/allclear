@@ -208,6 +208,95 @@ describe('auth state machine', () => {
     expect(store.getState().auth).toBe('app');
   });
 
+  /** Drain pending microtasks so a `void`-ed unlock can settle. */
+  const flush = async (): Promise<void> => {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  };
+
+  function lockedDeps(client: ReturnType<typeof fakeClient>): ReturnType<typeof testDeps> {
+    const deps = testDeps(client);
+    deps.native.value = true;
+    deps.biometryAvailable.value = true;
+    return deps;
+  }
+
+  async function bootLocked(deps: ReturnType<typeof testDeps>): Promise<AppStoreApi> {
+    await deps.secure.set('sess-1');
+    await deps.storage.saveLogin({ server: 'https://zabbix.example.com', username: 'ada' });
+    await deps.storage.saveBiometrics(true);
+    const s = createAppStore(deps);
+    await s.getState().boot();
+    return s;
+  }
+
+  it('raises the biometric prompt on a cold start without a tap', async () => {
+    const deps = lockedDeps(fakeClient());
+    store = await bootLocked(deps);
+    expect(store.getState().auth).toBe('locked');
+
+    await store.getState().autoUnlock();
+    expect(store.getState().auth).toBe('app');
+  });
+
+  it('prompts automatically only once per launch, leaving the button as the retry', async () => {
+    const deps = lockedDeps(fakeClient());
+    let prompts = 0;
+    const real = deps.biometrics.authenticate;
+    deps.biometrics = {
+      ...deps.biometrics,
+      authenticate: async (reason?: string) => {
+        prompts++;
+        return real(reason);
+      },
+    };
+    deps.unlockResult.value = false;
+    store = await bootLocked(deps);
+
+    await store.getState().autoUnlock();
+    expect(prompts).toBe(1);
+    expect(store.getState().auth).toBe('locked');
+
+    // A remount must not stack a second prompt on the cancelled one.
+    await store.getState().autoUnlock();
+    expect(prompts).toBe(1);
+
+    // The button still works.
+    deps.unlockResult.value = true;
+    await store.getState().unlock();
+    expect(prompts).toBe(2);
+    expect(store.getState().auth).toBe('app');
+  });
+
+  /**
+   * iOS rejects a LocalAuthentication prompt raised before the app is frontmost,
+   * and that rejection is indistinguishable from the user cancelling - so firing
+   * early would burn the single automatic attempt for nothing.
+   */
+  it('waits for the app to come to the front before prompting', async () => {
+    const deps = lockedDeps(fakeClient());
+    let visible = false;
+    const listeners: Array<(v: boolean) => void> = [];
+    deps.visibility = {
+      isVisible: () => visible,
+      subscribe: (cb) => {
+        listeners.push(cb);
+        return () => {
+          listeners.splice(listeners.indexOf(cb), 1);
+        };
+      },
+    };
+    store = await bootLocked(deps);
+
+    await store.getState().autoUnlock();
+    expect(store.getState().auth).toBe('locked');
+    expect(listeners).toHaveLength(1);
+
+    visible = true;
+    for (const cb of [...listeners]) cb(true);
+    await flush();
+    expect(store.getState().auth).toBe('app');
+  });
+
   it('signs out: logout, keychain cleared, data reset, server + username kept', async () => {
     const client = fakeClient();
     const deps = testDeps(client);

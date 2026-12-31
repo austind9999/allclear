@@ -176,6 +176,12 @@ export interface AppActions {
   // lifecycle
   boot(): Promise<void>;
   unlock(): Promise<void>;
+  /**
+   * Raise the biometric prompt by itself once the locked screen appears, so a
+   * cold start does not need a tap. Runs at most once per launch; a cancelled
+   * prompt leaves the Unlock button as the deliberate retry.
+   */
+  autoUnlock(): Promise<void>;
 
   // auth
   setLoginField(field: keyof LoginForm, value: string): void;

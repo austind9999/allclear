@@ -274,6 +274,13 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
      */
     let boardsSeeded = false;
 
+    /**
+     * The automatic unlock prompt is fired once per launch. Without this the
+     * locked screen remounting (a re-render, StrictMode's double effect) would
+     * stack a second Face ID prompt on top of the first, which iOS rejects.
+     */
+    let autoUnlockFired = false;
+
     const client = (): ZabbixClient | null => live?.client ?? null;
     const ui = (patch: Partial<AppState['ui']>): void => set({ ui: { ...get().ui, ...patch } });
     const conn = (patch: Partial<AppState['conn']>): void =>
@@ -813,6 +820,7 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
 
       // lifecycle
       async boot() {
+        autoUnlockFired = false;
         const st = deps.storage;
         const [login, biometrics, demo, prefs, kinds, persistSession] = await Promise.all([
           st.loadLogin().catch(() => ({ server: '', username: '' })),
@@ -864,6 +872,32 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
         const ok = await deps.biometrics.authenticate().catch(() => false);
         if (!ok) return;
         await resume();
+      },
+
+      async autoUnlock() {
+        if (autoUnlockFired || get().auth !== 'locked') return;
+        autoUnlockFired = true;
+
+        const prompt = async (): Promise<void> => {
+          // The state can have moved on while we waited for the app to come
+          // to the front - a manual Unlock, or a sign-out from the locked screen.
+          if (get().auth !== 'locked') return;
+          await get().unlock();
+        };
+
+        // iOS refuses a LocalAuthentication prompt raised before the app is
+        // frontmost, and that refusal is indistinguishable from the user
+        // cancelling - so a prompt fired too early would silently consume the
+        // single attempt and leave the user staring at the button anyway.
+        if (deps.visibility.isVisible()) {
+          await prompt();
+          return;
+        }
+        const stop = deps.visibility.subscribe((visible) => {
+          if (!visible) return;
+          stop();
+          void prompt();
+        });
       },
 
       // auth
