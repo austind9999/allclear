@@ -269,6 +269,8 @@ export interface AppActions {
   // external
   openInZabbix(url: string): Promise<void>;
   problemLink(eventid: string): string | null;
+  /** Deep link for an event that is no longer open; triggerid comes from the caller. */
+  eventLink(eventid: string, triggerid: string | null): string | null;
   hostLink(hostid: string): string | null;
 }
 

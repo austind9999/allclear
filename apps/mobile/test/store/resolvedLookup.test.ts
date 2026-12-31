@@ -120,44 +120,42 @@ describe('lookupResolved', () => {
 });
 
 /**
- * "Open in Zabbix" on a resolved problem used to render disabled and do
- * nothing: problemLink only searched the open problems list, and problem.get
- * never returns a resolved event, so the link was always null.
+ * "Open in Zabbix" on a resolved problem. The link is built from a triggerid
+ * the CALLER supplies, because the caller already holds the resolved event -
+ * from today's timeline or from the on-demand lookup. Build 35 tried to pick
+ * that source inside the store and covered only one of the two.
  */
-describe('problemLink for a resolved event', () => {
-  it('builds the link from the resolved lookup, not the open problems list', async () => {
+describe('eventLink', () => {
+  it('builds the deep link for an event that is no longer an open problem', async () => {
     const client = fakeClient();
     client.getEventsByIds.mockResolvedValue(RESOLVED);
     store = await signedIn(client);
 
-    await store.getState().lookupResolved('900');
-
     expect(store.getState().problems.find((p) => p.eventid === '900')).toBeUndefined();
-    expect(store.getState().problemLink('900')).toBe(
+    expect(store.getState().eventLink('900', '2001')).toBe(
       'https://zabbix.example.com/tr_events.php?triggerid=2001&eventid=900',
     );
   });
 
-  it('stays null for an event the lookup never fetched', async () => {
+  it('needs no lookup to have run, which is the case build 35 missed', async () => {
     const client = fakeClient();
-    client.getEventsByIds.mockResolvedValue(RESOLVED);
     store = await signedIn(client);
 
-    await store.getState().lookupResolved('900');
-
-    // The lookup holds 900, so a different id must not borrow its trigger.
-    expect(store.getState().problemLink('777')).toBeNull();
+    // Nothing fetched: a resolved event from today's timeline reaches the
+    // screen without lookupResolved ever being called.
+    expect(store.getState().resolvedLookup).toBeNull();
+    expect(store.getState().eventLink('900', '2001')).toContain('triggerid=2001');
   });
 
   it('stays null when the event has no trigger behind it', async () => {
     const client = fakeClient();
-    client.getEventsByIds.mockResolvedValue(
-      RESOLVED.map((e) => ({ ...e, triggerid: null })) as TimelineEvent[],
-    );
     store = await signedIn(client);
 
-    await store.getState().lookupResolved('900');
+    expect(store.getState().eventLink('900', null)).toBeNull();
+  });
 
-    expect(store.getState().problemLink('900')).toBeNull();
+  it('stays null without a signed-in client', () => {
+    const s = createAppStore(testDeps(fakeClient()));
+    expect(s.getState().eventLink('900', '2001')).toBeNull();
   });
 });

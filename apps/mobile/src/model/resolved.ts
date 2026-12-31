@@ -27,6 +27,15 @@ export interface ResolvedEventView {
    */
   resolvedAt: number | null;
   acknowledges: Acknowledge[];
+  /**
+   * The trigger behind the problem row, for the "Open in Zabbix" link.
+   *
+   * It travels with the view on purpose. Both sources above produce
+   * `TimelineEvent[]`, and anything that rebuilt the link by picking a source
+   * again would have to repeat the `fromToday ?? fetched` choice - which is
+   * exactly how build 35 shipped a fix that only worked for fetched events.
+   */
+  triggerid: string | null;
 }
 
 /**
@@ -53,6 +62,7 @@ export function resolvedEventFrom(
     hosts: problem.hosts,
     startedAt: problem.clock,
     resolvedAt: recovery ? recovery.clock : null,
+    triggerid: problem.triggerid,
     // The problem row carries the acknowledgement records; the recovery row
     // has none of its own.
     acknowledges: problem.acknowledges,
