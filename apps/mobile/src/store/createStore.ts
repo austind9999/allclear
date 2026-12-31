@@ -1626,9 +1626,20 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
         await deps.openExternal(url);
       },
       problemLink(eventid) {
-        const p = findProblem(eventid);
         const c = client();
-        return p && c ? c.links.problem(p) : null;
+        if (!c) return null;
+        const p = findProblem(eventid);
+        if (p) return c.links.problem(p);
+        // A resolved event is never in `problems` - problem.get answers with
+        // open problems only - so the open list misses and the link would come
+        // back null, which rendered "Open in Zabbix" disabled on every resolved
+        // problem. The resolved lookup has already fetched the event for this
+        // screen, and since 1.2.x it carries the triggerid the link needs.
+        const lookup = get().resolvedLookup;
+        if (lookup === null || lookup.eventid !== eventid) return null;
+        const ev = lookup.events.find((e) => e.eventid === eventid);
+        if (!ev || ev.triggerid === null) return null;
+        return c.links.problem({ eventid, triggerid: ev.triggerid });
       },
       hostLink(hostid) {
         const h = findHost(hostid);

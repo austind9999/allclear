@@ -315,6 +315,26 @@ describe('normalizeEvent + linkRecoveryEvents', () => {
     r_eventid: '0',
   };
 
+  /**
+   * The triggerid is what makes a `tr_events.php` link possible for an event
+   * that problem.get will never return. Reading `objectid` without checking
+   * `object` would hand the link builder an item or service id instead.
+   */
+  it('takes the triggerid from objectid for a trigger event', () => {
+    expect(normalizeEvent(problemEvent).triggerid).toBe('500901');
+    expect(normalizeEvent(recoveryEvent).triggerid).toBe('500901');
+  });
+
+  it('leaves triggerid null when the event is not about a trigger', () => {
+    // object 4 is an LLD rule; its objectid is not a triggerid.
+    expect(normalizeEvent({ ...problemEvent, object: '4' }).triggerid).toBeNull();
+  });
+
+  it('leaves triggerid null when Zabbix reports no object id', () => {
+    expect(normalizeEvent({ ...problemEvent, objectid: '0' }).triggerid).toBeNull();
+    expect(normalizeEvent({ ...problemEvent, objectid: '' }).triggerid).toBeNull();
+  });
+
   it('kind from value; problemEventid null by default', () => {
     expect(normalizeEvent(problemEvent).kind).toBe('problem');
     expect(normalizeEvent(recoveryEvent).kind).toBe('recovery');

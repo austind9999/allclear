@@ -186,6 +186,10 @@ export function normalizeEvent(e: ZbxEvent): TimelineEvent {
     hosts: (e.hosts ?? []).map((h) => ({ hostid: h.hostid, host: h.host, name: h.name })),
     acknowledges: (e.acknowledges ?? []).map(normalizeAcknowledge),
     problemEventid: null,
+    // `object` 0 is a trigger, and only then does `objectid` hold a triggerid.
+    // Zabbix reuses objectid for items, LLD rules and services, so reading it
+    // without checking would hand a link builder an id of the wrong kind.
+    triggerid: e.object === '0' && e.objectid !== '' && e.objectid !== '0' ? e.objectid : null,
   };
 }
 

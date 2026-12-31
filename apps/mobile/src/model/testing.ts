@@ -158,6 +158,9 @@ export function mkEvent(spec: EventSpec = {}): TimelineEvent {
     hosts: (spec.hosts ?? []).map(toRef),
     acknowledges: spec.acknowledges ?? [],
     problemEventid: spec.problemEventid ?? null,
+    // A trigger event by default, which is what nearly every fixture means;
+    // pass null explicitly for the internal/service events that have no trigger.
+    triggerid: spec.triggerid === undefined ? '2001' : spec.triggerid,
   };
 }
 
